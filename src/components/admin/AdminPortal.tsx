@@ -1293,7 +1293,7 @@ export const AdminPortal: React.FC = () => {
                           {p.businessVerificationDocuments?.length ? (
                             <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
                               {p.businessVerificationDocuments.map((document, index) => (
-                                document.dataUrl ? (
+                                document.dataUrl || document.url ? (
                                   <button
                                     key={`${document.fileName}-${index}`}
                                     type="button"
