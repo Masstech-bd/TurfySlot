@@ -61,6 +61,7 @@ import {
   decideTurfRemovalRequest,
   updateOwnerTurf,
   listOwnerTurfAddons,
+  listPublicTurfAddons,
   createOwnerTurfAddon,
   updateOwnerTurfAddon,
   deleteOwnerTurfAddon,
@@ -290,6 +291,7 @@ const normalizeTurf = (row) => ({
 const normalizeTurfAddon = (row) => ({
   id: row.id, turfId: row.turf_id, name: row.name, description: row.description || '', category: row.category,
   price: Number(row.price), stockQuantity: row.stock_quantity == null ? null : Number(row.stock_quantity),
+  availableStock: row.available_stock == null ? null : Number(row.available_stock),
   isActive: Boolean(row.is_active), displayOrder: Number(row.display_order || 0),
 });
 
@@ -2808,6 +2810,17 @@ app.put('/api/owner/turfs/:turfId', requireAuth, requireRole('turf_owner'), requ
   }
 });
 
+app.get('/api/turfs/:turfId/addons', requireAddonsEnabled, async (req, res) => {
+  try {
+    const rows = await listPublicTurfAddons(req.params.turfId);
+    if (!rows) return res.status(404).json({ success: false, message: 'Turf not found.' });
+    res.json({ success: true, data: rows.map(normalizeTurfAddon) });
+  } catch (error) {
+    console.error('Public turf add-on query failed:', error.message);
+    res.status(500).json({ success: false, message: 'Unable to load turf add-ons.' });
+  }
+});
+
 app.get('/api/owner/turfs/:turfId/addons', requireAuth, requireRole('turf_owner'), requireApprovedOwner, requireAddonsEnabled, async (req, res) => {
   try {
     const rows = await listOwnerTurfAddons(req.user.id, req.params.turfId);
@@ -2985,6 +2998,7 @@ const normalizeBooking = (row) => ({
   bookingSource: row.booking_source,
   status: row.status,
   baseAmount: Number(row.base_amount || 0),
+  addonTotal: Number(row.addon_total || 0),
   commissionAmount: Number(row.commission_amount || 0),
   platformFeeAmount: Number(row.platform_fee_amount || 0),
   hasGatewayFee: Boolean(row.has_gateway_fee ?? row.gateway_fee_amount),
@@ -3012,6 +3026,11 @@ app.post('/api/bookings', requireAuth, requireRole('player'), requireVerifiedEma
   if (clientIdempotencyKey.length < 8 || clientIdempotencyKey.length > 120) return res.status(400).json({ success: false, message: 'Idempotency-Key must contain between 8 and 120 characters.' });
   const idempotencyKey = `player:${req.user.id}:${clientIdempotencyKey}`;
   try {
+    const selectedAddons = req.body.addons ?? [];
+    if (!Array.isArray(selectedAddons)) return res.status(400).json({ success: false, message: 'Selected add-ons must be a list.' });
+    if (selectedAddons.length && !(await getCachedFeatureFlags()).addons_enabled) {
+      return res.status(404).json({ success: false, code: 'feature_disabled', message: 'Booking add-ons are not currently enabled.' });
+    }
     const booking = await createBookingHold({
       playerId: req.user.id,
       turfId: String(req.body.turfId || ''),
@@ -3019,6 +3038,7 @@ app.post('/api/bookings', requireAuth, requireRole('player'), requireVerifiedEma
       startTime: String(req.body.startTime || ''),
       durationHours: Number(req.body.durationHours),
       idempotencyKey,
+      addons: selectedAddons,
     });
     res.status(201).json({
       success: true,
@@ -3032,6 +3052,7 @@ app.post('/api/bookings', requireAuth, requireRole('player'), requireVerifiedEma
         endTime: booking.end_time,
         totalHours: Number(booking.total_hours),
         baseAmount: Number(booking.base_amount),
+        addonTotal: Number(booking.addon_total || 0),
         platformFeeAmount: Number(booking.platform_fee_amount),
         gatewayFeeAmount: Number(booking.gateway_fee_amount),
         totalPayable: Number(booking.total_payable),
@@ -3040,7 +3061,7 @@ app.post('/api/bookings', requireAuth, requireRole('player'), requireVerifiedEma
       },
     });
   } catch (error) {
-    const expected = /required|valid|duration|consecutive|unavailable|availability|booked|slot/i.test(error.message);
+    const expected = /required|valid|duration|consecutive|unavailable|availability|booked|slot|add-on|stock|quantity|selected/i.test(error.message);
     console.error('Booking hold request failed:', expected ? error.message : 'Unexpected booking persistence error.');
     res.status(expected ? 409 : 500).json({ success: false, message: expected ? error.message : 'Unable to reserve this booking.' });
   }

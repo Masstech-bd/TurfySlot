@@ -1095,9 +1095,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Calculate Refund Matrix (Section 10.3 & Section 47)
   const calculateRefund = (booking: Booking, isOwnerCancel = false) => {
     if (isOwnerCancel) {
-      // Owner-initiated cancellation: ALWAYS 100% refund of base amount + platform fee.
+      // Owner-initiated cancellation refunds the turf and platform fees, not the gateway fee.
       // Online payment gateway fees are kept by the payment provider and never refundable.
-      const playerRefund = booking.baseAmount + (booking.bookingSource === 'online' ? booking.platformFeeAmount : 0);
+      const playerRefund = booking.baseAmount + (booking.addonTotal || 0) + booking.platformFeeAmount;
       return {
         refundPercentage: 100,
         playerRefund,
@@ -1126,7 +1126,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const refundPercentage = matchedTier?.refundPercentage ?? 0;
-    const baseRefund = (booking.baseAmount * refundPercentage) / 100;
+    const baseRefund = ((booking.baseAmount + (booking.addonTotal || 0)) * refundPercentage) / 100;
 
     let playerRefund = 0;
     let adminKeep = booking.platformFeeAmount;

@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import pg from 'pg';
 import { MongoClient } from 'mongodb';
 import { addPricingToAvailability, calculateBaseAmountForSlots, calculateBookingAmounts } from './pricing.js';
+import { buildAddonSnapshots, calculateAddonTotal, getAvailableAddonStock, normalizeAddonSelections } from './addons.js';
 import { getMongoConnectionString } from './mongoConnection.js';
 
 dotenv.config();
@@ -1542,12 +1543,13 @@ export const deleteUnassignedStaffUser = async (staffId) => {
   return result.deletedCount > 0;
 };
 
-export const createBookingHold = async ({ playerId, turfId, date, startTime, durationHours, idempotencyKey, holdMinutes = 10 }) => {
+export const createBookingHold = async ({ playerId, turfId, date, startTime, durationHours, idempotencyKey, holdMinutes = 10, addons = [] }) => {
   const duration = Number(durationHours);
   if (!Number.isInteger(duration) || duration < 1 || duration > 12) throw new Error('Duration must be a whole number of hours from 1 to 12.');
   const lockDuration = Number(holdMinutes);
   if (!Number.isInteger(lockDuration) || lockDuration < 1 || lockDuration > 60) throw new Error('Booking hold duration must be from 1 to 60 minutes.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(startTime) || !idempotencyKey) throw new Error('A valid date, start time, and Idempotency-Key are required.');
+  const selections = normalizeAddonSelections(addons);
 
   if (dbProvider === 'postgres') {
     const client = await pool.connect();
@@ -1567,6 +1569,30 @@ export const createBookingHold = async ({ playerId, turfId, date, startTime, dur
       );
       const turf = turfResult.rows[0];
       if (!turf) throw new Error('Turf is unavailable for booking.');
+      let addonSnapshots = [];
+      if (selections.length) {
+        const addonIds = selections.map((item) => item.addonId);
+        const catalog = await client.query(
+          `SELECT id,turf_id,name,category,price,stock_quantity,is_active
+           FROM turf_addons
+           WHERE turf_id=$1 AND id=ANY($2::uuid[]) AND is_active=TRUE
+           ORDER BY id FOR UPDATE`,
+          [turfId, addonIds],
+        );
+        const reserved = await client.query(
+          `SELECT ba.addon_id,SUM(ba.quantity)::int AS quantity
+           FROM booking_addons ba JOIN bookings b ON b.id=ba.booking_id
+           WHERE ba.addon_id=ANY($1::uuid[]) AND b.status IN ('pending_payment','confirmed','completed')
+           GROUP BY ba.addon_id`,
+          [addonIds],
+        );
+        addonSnapshots = buildAddonSnapshots({
+          selections,
+          catalog: catalog.rows,
+          reservedQuantities: new Map(reserved.rows.map((row) => [row.addon_id, Number(row.quantity)])),
+        });
+      }
+      const addonTotal = calculateAddonTotal(addonSnapshots);
       await insertDailySlotsPostgres(client, turfId, date, turf.operating_hours);
       const expectedSlots = consecutiveConfiguredSlots(date, turf.operating_hours, startTime, duration);
       // A confirmed or checked-in booking is authoritative even if a slot row
@@ -1608,16 +1634,24 @@ export const createBookingHold = async ({ playerId, turfId, date, startTime, dur
       const platformRate = turf.billing_model === 'monthly_subscription' || settingValues.platform_fee_enabled === false
         ? 0 : configuredPercent(settingValues.platform_fee_rate, 5);
       const gatewayRate = settingValues.gateway_fee_enabled === false ? 0 : configuredPercent(settingValues.gateway_fee_rate, 2.5);
-      const amounts = calculateBookingAmounts({ baseAmount, platformRate, gatewayRate });
+      const amounts = calculateBookingAmounts({ baseAmount, addonTotal, platformRate, gatewayRate });
       const bookingNumber = `TS-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const bookingResult = await client.query(
         `INSERT INTO bookings (booking_number,idempotency_key,player_id,turf_id,booking_date,start_time,end_time,total_hours,
-          booking_source,status,base_amount,commission_amount,platform_fee_amount,gateway_fee_amount,net_owner_amount,total_payable,payment_status,expires_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'online','pending_payment',$9,$10,$11,$12,$13,$14,'pending',NOW()+($15 * INTERVAL '1 minute')) RETURNING *`,
+          booking_source,status,base_amount,addon_total,commission_amount,platform_fee_amount,gateway_fee_amount,net_owner_amount,total_payable,payment_status,expires_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'online','pending_payment',$9,$10,$11,$12,$13,$14,$15,'pending',NOW()+($16 * INTERVAL '1 minute')) RETURNING *`,
         [bookingNumber, idempotencyKey, playerId, turfId, date, slots[0].start_time, slots[slots.length - 1].end_time,
-         duration, baseAmount, amounts.commissionAmount, amounts.platformFeeAmount, amounts.gatewayFeeAmount, amounts.netOwnerAmount, amounts.totalPayable, bookingHoldMinutes]
+         duration, baseAmount, addonTotal, amounts.commissionAmount, amounts.platformFeeAmount, amounts.gatewayFeeAmount, amounts.netOwnerAmount, amounts.totalPayable, bookingHoldMinutes]
       );
       const booking = bookingResult.rows[0];
+      if (addonSnapshots.length) {
+        await client.query(
+          `INSERT INTO booking_addons (booking_id,addon_id,addon_name_snapshot,addon_price_snapshot,quantity,total_price)
+           SELECT $1,selected.addon_id,selected.addon_name_snapshot,selected.addon_price_snapshot,selected.quantity,selected.total_price
+           FROM jsonb_to_recordset($2::jsonb) AS selected(addon_id uuid,addon_name_snapshot text,addon_price_snapshot numeric,quantity integer,total_price numeric)`,
+          [booking.id, JSON.stringify(addonSnapshots)],
+        );
+      }
       await client.query(
         `INSERT INTO payments (booking_id,gateway,transaction_id,amount,status,currency,idempotency_key)
          VALUES ($1,'sslcommerz',$2,$3,'initiated','BDT',$2)`, [booking.id, bookingNumber, amounts.totalPayable]
@@ -1648,6 +1682,29 @@ export const createBookingHold = async ({ playerId, turfId, date, startTime, dur
       const profile = turf && await mongoDb.collection('turf_owner_profiles').findOne({ user_id: turf.owner_id, approval_status: 'active' }, { session });
       const owner = turf && await mongoDb.collection('users').findOne({ id: turf.owner_id, status: 'active' }, { session });
       if (!turf || !profile || !owner) throw new Error('Turf is unavailable for booking.');
+      let addonSnapshots = [];
+      if (selections.length) {
+        const addonIds = selections.map((item) => item.addonId);
+        const catalog = await mongoDb.collection('turf_addons').find(
+          { turf_id: turfId, id: { $in: addonIds }, is_active: true },
+          { session, projection: { id: 1, turf_id: 1, name: 1, category: 1, price: 1, stock_quantity: 1, is_active: 1 } },
+        ).toArray();
+        const existingBookings = await mongoDb.collection('bookings').find(
+          { turf_id: turfId, status: { $in: ['pending_payment', 'confirmed', 'completed'] } },
+          { session, projection: { id: 1 } },
+        ).toArray();
+        const existingBookingIds = existingBookings.map((booking) => booking.id);
+        const reservedLines = existingBookingIds.length
+          ? await mongoDb.collection('booking_addons').find(
+            { booking_id: { $in: existingBookingIds }, addon_id: { $in: addonIds } },
+            { session, projection: { addon_id: 1, quantity: 1 } },
+          ).toArray()
+          : [];
+        const reservedQuantities = new Map();
+        for (const line of reservedLines) reservedQuantities.set(line.addon_id, (reservedQuantities.get(line.addon_id) || 0) + Number(line.quantity || 0));
+        addonSnapshots = buildAddonSnapshots({ selections, catalog, reservedQuantities });
+      }
+      const addonTotal = calculateAddonTotal(addonSnapshots);
       await insertDailySlotsMongo(turfId, date, turf.operating_hours, session);
       const expectedSlots = consecutiveConfiguredSlots(date, turf.operating_hours, startTime, duration);
       const now = new Date();
@@ -1687,20 +1744,26 @@ export const createBookingHold = async ({ playerId, turfId, date, startTime, dur
       const platformRate = turf.billing_model === 'monthly_subscription' || settings.platform_fee_enabled === false
         ? 0 : configuredPercent(settings.platform_fee_rate, 5);
       const gatewayRate = settings.gateway_fee_enabled === false ? 0 : configuredPercent(settings.gateway_fee_rate, 2.5);
-      const amounts = calculateBookingAmounts({ baseAmount, platformRate, gatewayRate });
+      const amounts = calculateBookingAmounts({ baseAmount, addonTotal, platformRate, gatewayRate });
       const bookingNumber = `TS-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const booking = {
         id: crypto.randomUUID(), booking_number: bookingNumber, idempotency_key: idempotencyKey,
         player_id: playerId, turf_id: turfId, booking_date: date,
         start_time: slots[0].start_time, end_time: slots[slots.length - 1].end_time,
         total_hours: duration, booking_source: 'online', status: 'pending_payment',
-        base_amount: baseAmount.toFixed(2), commission_amount: amounts.commissionAmount.toFixed(2),
+        base_amount: baseAmount.toFixed(2), addon_total: addonTotal.toFixed(2), commission_amount: amounts.commissionAmount.toFixed(2),
         platform_fee_amount: amounts.platformFeeAmount.toFixed(2), gateway_fee_amount: amounts.gatewayFeeAmount.toFixed(2),
         net_owner_amount: amounts.netOwnerAmount.toFixed(2),
         total_payable: amounts.totalPayable.toFixed(2),
         payment_status: 'pending', expires_at: new Date(now.getTime() + bookingHoldMinutes * 60 * 1000).toISOString(), created_at: now.toISOString(),
       };
       await bookings.insertOne(booking, { session });
+      if (addonSnapshots.length) {
+        const now = new Date().toISOString();
+        await mongoDb.collection('booking_addons').insertMany(addonSnapshots.map((item) => ({
+          id: crypto.randomUUID(), booking_id: booking.id, ...item, created_at: now,
+        })), { session });
+      }
       await mongoDb.collection('payments').insertOne({
         id: crypto.randomUUID(), booking_id: booking.id, gateway: 'sslcommerz',
         transaction_id: bookingNumber, amount: booking.total_payable, status: 'initiated',
@@ -3256,16 +3319,17 @@ export const cancelBookingAndQueueRefund = async ({ bookingId, actorId, reason, 
       const booking = found.rows[0];
       if (!booking || !['confirmed', 'checked_in'].includes(booking.status)) throw new Error('Only confirmed bookings can be cancelled.');
       const isManual = booking.booking_source !== 'online';
+      const bookingSubtotal = Number(booking.base_amount) + Number(booking.addon_total || 0);
       let amount;
       let turfRefund;
       if (ownerInitiated || adminOverride) {
         amount = isManual ? Number(booking.total_payable) : Number(booking.total_payable) - Number(booking.gateway_fee_amount || 0);
-        turfRefund = Number(booking.base_amount);
+        turfRefund = bookingSubtotal;
       } else if (isManual) {
-        amount = Math.max(0, (Number(booking.base_amount) + Number(booking.platform_fee_amount)) * refundPercentage / 100 - Number(booking.platform_fee_amount));
-        turfRefund = Number(booking.base_amount) * refundPercentage / 100;
+        amount = Math.max(0, (bookingSubtotal + Number(booking.platform_fee_amount)) * refundPercentage / 100 - Number(booking.platform_fee_amount));
+        turfRefund = bookingSubtotal * refundPercentage / 100;
       } else {
-        amount = Number(booking.base_amount) * refundPercentage / 100;
+        amount = bookingSubtotal * refundPercentage / 100;
         turfRefund = amount;
       }
       const manual = isManual ? await client.query('SELECT payment_status,payment_amount FROM manual_bookings WHERE booking_id=$1', [bookingId]) : null;
@@ -3317,12 +3381,13 @@ export const cancelBookingAndQueueRefund = async ({ bookingId, actorId, reason, 
       if (!booking) throw new Error('Only confirmed bookings can be cancelled.');
       const turf = await mongoDb.collection('turfs').findOne({ id: booking.turf_id }, { session });
       const isManual = booking.booking_source !== 'online';
+      const bookingSubtotal = Number(booking.base_amount) + Number(booking.addon_total || 0);
       let manualPaymentStatus = null;
       let amount = ownerInitiated || adminOverride
         ? isManual ? Number(booking.total_payable) : Number(booking.total_payable) - Number(booking.gateway_fee_amount || 0)
-        : isManual ? Math.max(0, (Number(booking.base_amount) + Number(booking.platform_fee_amount)) * refundPercentage / 100 - Number(booking.platform_fee_amount))
-          : Number(booking.base_amount) * refundPercentage / 100;
-      const turfRefund = ownerInitiated || adminOverride ? Number(booking.base_amount) : Number(booking.base_amount) * refundPercentage / 100;
+        : isManual ? Math.max(0, (bookingSubtotal + Number(booking.platform_fee_amount)) * refundPercentage / 100 - Number(booking.platform_fee_amount))
+          : bookingSubtotal * refundPercentage / 100;
+      const turfRefund = ownerInitiated || adminOverride ? bookingSubtotal : bookingSubtotal * refundPercentage / 100;
       if (isManual) {
         const manual = await mongoDb.collection('manual_bookings').findOne({ booking_id: bookingId }, { session });
         manualPaymentStatus = manual?.payment_status || 'pending';
@@ -4065,6 +4130,61 @@ export const listOwnerTurfAddons = async (ownerId, turfId) => {
   }
   const turf = await mongoDb.collection('turfs').findOne({ id: turfId, owner_id: ownerId });
   return turf ? await mongoDb.collection('turf_addons').find({ turf_id: turfId }).sort({ display_order: 1, created_at: 1 }).toArray() : null;
+};
+
+export const listPublicTurfAddons = async (turfId) => {
+  if (dbProvider === 'postgres') {
+    const result = await pool.query(
+      `SELECT a.*,
+        CASE WHEN a.stock_quantity IS NULL THEN NULL
+          ELSE GREATEST(0, a.stock_quantity-COALESCE(reserved.quantity,0)) END AS available_stock
+       FROM turfs t
+       JOIN turf_owner_profiles op ON op.user_id=t.owner_id AND op.approval_status='active'
+       JOIN users u ON u.id=t.owner_id AND u.status='active'
+       JOIN turf_addons a ON a.turf_id=t.id AND a.is_active=TRUE
+       LEFT JOIN (
+         SELECT ba.addon_id,SUM(ba.quantity)::int AS quantity
+         FROM booking_addons ba JOIN bookings b ON b.id=ba.booking_id
+         WHERE b.turf_id=$1 AND b.status IN ('pending_payment','confirmed','completed')
+         GROUP BY ba.addon_id
+       ) reserved ON reserved.addon_id=a.id
+       WHERE t.id=$1 AND t.status='active' AND t.deleted_at IS NULL
+         AND EXISTS (SELECT 1 FROM jsonb_each(COALESCE((t.operating_hours::jsonb)->'days','{}'::jsonb)) AS weekly(weekday, day)
+                     WHERE jsonb_typeof(weekly.day->'slots')='array' AND jsonb_array_length(weekly.day->'slots')>0)
+       ORDER BY a.display_order,a.created_at`,
+      [turfId],
+    );
+    return result.rows;
+  }
+
+  const turf = await mongoDb.collection('turfs').findOne({ id: turfId, status: 'active', deleted_at: { $in: [null] } });
+  if (!turf) return null;
+  const [owner, profile] = await Promise.all([
+    mongoDb.collection('users').findOne({ id: turf.owner_id, status: 'active' }),
+    mongoDb.collection('turf_owner_profiles').findOne({ user_id: turf.owner_id, approval_status: 'active' }),
+  ]);
+  const weeklyDays = turf.operating_hours?.days || {};
+  if (!owner || !profile || !Object.values(weeklyDays).some((day) => Array.isArray(day?.slots) && day.slots.length > 0)) return null;
+  const addons = await mongoDb.collection('turf_addons').find({ turf_id: turfId, is_active: true }).sort({ display_order: 1, created_at: 1 }).toArray();
+  if (!addons.length) return [];
+  const bookings = await mongoDb.collection('bookings').find(
+    { turf_id: turfId, status: { $in: ['pending_payment', 'confirmed', 'completed'] } },
+    { projection: { id: 1 } },
+  ).toArray();
+  const bookingIds = bookings.map((booking) => booking.id);
+  const addonIds = addons.map((addon) => addon.id);
+  const lines = bookingIds.length
+    ? await mongoDb.collection('booking_addons').find(
+      { booking_id: { $in: bookingIds }, addon_id: { $in: addonIds } },
+      { projection: { addon_id: 1, quantity: 1 } },
+    ).toArray()
+    : [];
+  const reserved = new Map();
+  for (const line of lines) reserved.set(line.addon_id, (reserved.get(line.addon_id) || 0) + Number(line.quantity || 0));
+  return addons.map((addon) => ({
+    ...addon,
+    available_stock: getAvailableAddonStock(addon.stock_quantity, reserved.get(addon.id)),
+  }));
 };
 
 export const createOwnerTurfAddon = async (ownerId, turfId, input) => {

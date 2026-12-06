@@ -188,8 +188,8 @@ export const getDisplayedPricingSlots = (slots) => (slots || []).filter((slot) =
   return String(slot.startTime ?? slot.start_time).slice(0, 5) === start;
 });
 
-export const calculateBookingAmounts = ({ baseAmount, platformRate, gatewayRate }) => {
-  const subtotal = roundMoney(Number(baseAmount));
+export const calculateBookingAmounts = ({ baseAmount, addonTotal = 0, platformRate, gatewayRate }) => {
+  const subtotal = roundMoney(Number(baseAmount) + Number(addonTotal));
   const platformFeeAmount = roundMoney(subtotal * platformRate / 100);
   const gatewayFeeAmount = roundMoney(subtotal * gatewayRate / 100);
 
