@@ -32,6 +32,7 @@ export const GetStartedModal: React.FC = () => {
 
   const [role, setRole] = useState<'player' | 'turf_owner'>('player');
   const [step, setStep] = useState<1 | 2>(1);
+  const [venueStepUnlocked, setVenueStepUnlocked] = useState(false);
 
   // Common credentials
   const [name, setName] = useState('');
@@ -66,11 +67,13 @@ export const GetStartedModal: React.FC = () => {
   const handleClose = () => {
     setIsGetStartedModalOpen(false);
     setStep(1);
+    setVenueStepUnlocked(false);
   };
 
   const handleRoleSelect = (selectedRole: 'player' | 'turf_owner') => {
     setRole(selectedRole);
     setStep(1);
+    setVenueStepUnlocked(false);
   };
 
   const handleNextStep = (e?: React.MouseEvent | React.FormEvent) => {
@@ -93,6 +96,7 @@ export const GetStartedModal: React.FC = () => {
       return;
     }
     setPasswordError('');
+    setVenueStepUnlocked(true);
     setStep(2);
   };
 
@@ -260,11 +264,14 @@ export const GetStartedModal: React.FC = () => {
               {/* Step 2 Indicator */}
               <button
                 type="button"
+                disabled={!venueStepUnlocked}
                 onClick={() => setStep(2)}
-                className={`flex items-center gap-2 flex-1 px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`flex items-center gap-2 flex-1 px-3 py-1.5 rounded-xl border text-left transition-all ${
                   step === 2
                     ? 'border-[#C8FF5E]/50 bg-[#C8FF5E]/15 text-[#C8FF5E]'
-                    : 'border-white/10 bg-white/[0.03] text-white/50'
+                    : venueStepUnlocked
+                    ? 'border-white/10 bg-white/[0.03] text-white/70 hover:text-white cursor-pointer'
+                    : 'border-white/10 bg-white/[0.03] text-white/35 cursor-not-allowed'
                 }`}
               >
                 <div
