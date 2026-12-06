@@ -196,22 +196,22 @@ export const GetStartedModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto transparent-scrollbar p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
       onClick={handleClose}
     >
       <div
-        className="bg-[#0A1E14] border border-white/15 rounded-[28px] max-w-xl w-full shadow-[0_25px_70px_rgba(0,0,0,0.6)] overflow-hidden text-white flex flex-col"
+        className="bg-[#0A1E14] border border-white/15 rounded-2xl sm:rounded-[28px] max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] min-h-0 shadow-[0_25px_70px_rgba(0,0,0,0.6)] overflow-hidden text-white flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4.5 border-b border-white/10 flex items-center justify-between">
+        <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-4.5 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-[12px] bg-[#C8FF5E] text-[#0A1E14] flex items-center justify-center shadow-md shadow-[#C8FF5E]/20 font-bold">
               <UserPlus className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-extrabold tracking-tight text-white">Get Started with TurfySlot</h3>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-white">Get Started with TurfySlot</h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#C8FF5E]/15 text-[#C8FF5E] border border-[#C8FF5E]/30">
                   New Account
                 </span>
@@ -230,13 +230,13 @@ export const GetStartedModal: React.FC = () => {
 
         {/* Step Indicator (Only for Turf Owner) */}
         {role === 'turf_owner' && (
-          <div className="px-6 pt-4 pb-1">
-            <div className="flex items-center gap-2">
+          <div className="shrink-0 px-4 sm:px-6 pt-4 pb-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               {/* Step 1 Indicator */}
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className={`flex items-center gap-2 flex-1 px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`flex min-w-0 items-center gap-1.5 sm:gap-2 flex-1 px-2 sm:px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
                   step === 1
                     ? 'border-[#C8FF5E]/50 bg-[#C8FF5E]/15 text-[#C8FF5E]'
                     : 'border-white/10 bg-white/[0.03] text-white/70 hover:text-white'
@@ -254,19 +254,22 @@ export const GetStartedModal: React.FC = () => {
                   {step > 1 ? <Check className="w-3 h-3 stroke-[3]" /> : '1'}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-bold leading-tight truncate">Account Login</div>
-                  <div className="text-[9px] text-white/50 leading-tight">Credentials</div>
+                  <div className="text-[10px] sm:text-[11px] font-bold leading-tight truncate">
+                    <span className="sm:hidden">Account</span>
+                    <span className="hidden sm:inline">Account Login</span>
+                  </div>
+                  <div className="hidden sm:block text-[9px] text-white/50 leading-tight">Credentials</div>
                 </div>
               </button>
 
-              <div className="w-3 h-0.5 bg-white/15 shrink-0" />
+              <div className="w-2 sm:w-3 h-0.5 bg-white/15 shrink-0" />
 
               {/* Step 2 Indicator */}
               <button
                 type="button"
                 disabled={!venueStepUnlocked}
                 onClick={() => setStep(2)}
-                className={`flex items-center gap-2 flex-1 px-3 py-1.5 rounded-xl border text-left transition-all ${
+                className={`flex min-w-0 items-center gap-1.5 sm:gap-2 flex-1 px-2 sm:px-3 py-1.5 rounded-xl border text-left transition-all ${
                   step === 2
                     ? 'border-[#C8FF5E]/50 bg-[#C8FF5E]/15 text-[#C8FF5E]'
                     : venueStepUnlocked
@@ -282,16 +285,19 @@ export const GetStartedModal: React.FC = () => {
                   2
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-bold leading-tight truncate">Venue & Payout</div>
-                  <div className="text-[9px] text-white/50 leading-tight">Business Setup</div>
+                  <div className="text-[10px] sm:text-[11px] font-bold leading-tight truncate">
+                    <span className="sm:hidden">Business</span>
+                    <span className="hidden sm:inline">Venue & Payout</span>
+                  </div>
+                  <div className="hidden sm:block text-[9px] text-white/50 leading-tight">Business Setup</div>
                 </div>
               </button>
             </div>
           </div>
         )}
 
-        {/* Form Body - Compact & No Scrolling */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        {/* Form body scrolls within the viewport when the fields do not fit. */}
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain transparent-scrollbar p-4 sm:p-6 space-y-4">
           {/* STEP 1: Role & Account Details */}
           {(role === 'player' || step === 1) && (
             <div className="space-y-4 animate-fadeIn">
@@ -552,7 +558,7 @@ export const GetStartedModal: React.FC = () => {
                     className="w-full px-3 py-2.5 bg-white/[0.05] border border-white/15 rounded-xl text-xs text-white file:mr-3 file:rounded-lg file:border-0 file:bg-white/15 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white"
                   />
                   <p className="mt-1 text-[10px] text-white/50">Upload any other business verification documents you want the admin to review. The platform does not define an additional document checklist.</p>
-                  {supportingBusinessFiles.length > 0 && <p className="mt-1 text-[10px] text-white/70">Selected: {supportingBusinessFiles.map((file) => file.name).join(', ')}</p>}
+                  {supportingBusinessFiles.length > 0 && <p className="mt-1 break-words text-[10px] text-white/70">Selected: {supportingBusinessFiles.map((file) => file.name).join(', ')}</p>}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -601,11 +607,11 @@ export const GetStartedModal: React.FC = () => {
               {registrationError && <p className="text-xs font-semibold text-rose-400">{registrationError}</p>}
 
               {/* Action Buttons for Step 2 */}
-              <div className="pt-2 flex items-center gap-3">
+              <div className="pt-2 flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="px-5 py-3 rounded-full border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="w-full sm:w-auto px-5 py-3 rounded-full border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Back</span>
@@ -614,7 +620,7 @@ export const GetStartedModal: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="flex-1 py-3 bg-[#C8FF5E] hover:bg-[#A8E63E] text-[#0A1E14] font-bold text-sm rounded-full transition-all shadow-[0_8px_30px_rgba(200,255,94,0.35)] hover:-translate-y-0.5 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full sm:flex-1 py-3 bg-[#C8FF5E] hover:bg-[#A8E63E] text-[#0A1E14] font-bold text-sm rounded-full transition-all shadow-[0_8px_30px_rgba(200,255,94,0.35)] hover:-translate-y-0.5 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {isLoading ? (
                     <span>Registering Venue...</span>
@@ -632,7 +638,7 @@ export const GetStartedModal: React.FC = () => {
         </form>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-white/10 bg-black/20 text-center text-xs text-white/60">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-white/10 bg-black/20 text-center text-xs text-white/60">
           Already have an account?{' '}
           <button
             type="button"

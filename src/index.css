@@ -36,6 +36,23 @@
     -ms-overflow-style: none;  /* IE and Edge */
     scrollbar-width: none;  /* Firefox */
   }
+
+  .transparent-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .transparent-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .transparent-scrollbar::-webkit-scrollbar-track,
+  .transparent-scrollbar::-webkit-scrollbar-thumb,
+  .transparent-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: transparent;
+    border-color: transparent;
+  }
 }
 
 :root {
