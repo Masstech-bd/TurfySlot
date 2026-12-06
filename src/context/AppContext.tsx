@@ -1670,14 +1670,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let savedSmtpConfigs: SmtpConfig[] | undefined;
     let savedPaymentGateways: PlatformSettings['paymentGateways'] | undefined;
     if ('paymentGateways' in updates) {
-      const sslcommerz = updates.paymentGateways?.find((gateway) => gateway.provider === 'sslcommerz');
-      if (sslcommerz) {
-        const response = await apiFetch('/api/admin/sslcommerz-config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: sslcommerz }) });
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.message || 'Unable to save SSLCommerz settings.');
-        const saved = result.data as PaymentGatewayConfig;
-        savedPaymentGateways = (updates.paymentGateways || []).map((gateway) => gateway.provider === 'sslcommerz' ? saved : gateway);
-      } else savedPaymentGateways = updates.paymentGateways;
+      if (updates.paymentGateways) {
+        const savedGateways: PaymentGatewayConfig[] = [];
+        for (const gateway of updates.paymentGateways) {
+          const endpoint = gateway.provider === 'sslcommerz'
+            ? '/api/admin/sslcommerz-config'
+            : `/api/admin/payment-gateway-config/${gateway.provider}`;
+          const response = await apiFetch(endpoint, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ config: gateway }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) throw new Error(result.message || `Unable to save ${gateway.provider} settings.`);
+          savedGateways.push(result.data as PaymentGatewayConfig);
+        }
+        savedPaymentGateways = savedGateways;
+      } else {
+        savedPaymentGateways = updates.paymentGateways;
+      }
     }
     if ('smtpConfigs' in updates) {
       const response = await apiFetch('/api/admin/smtp-configs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs: updates.smtpConfigs || [] }) });
