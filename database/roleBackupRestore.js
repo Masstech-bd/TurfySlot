@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { Decimal128 } from 'mongodb';
 import { RestoreError } from './roleBackupRestoreErrors.js';
 
 const categoryRoles = { players: 'player', owners: 'turf_owner', admins: 'admin' };
@@ -26,6 +27,7 @@ const dependencyOrder = [
   'users',
   'turf_owner_profiles',
   'turfs',
+  'report_expenses',
   'turf_photos',
   'turf_pricing_rules',
   'staff_assignments',
@@ -219,9 +221,11 @@ for (const [collection, field, target] of [
   ['tournament_matches', 'winner_team_id', 'tournament_teams'],
   ['tournament_roster_members', 'player_id', 'users'],
   ['tournament_teams', 'captain_id', 'users'],
+  ['report_expenses', 'owner_id', 'users'],
   ['platform_credits', 'revoked_by', 'users'],
   ['featured_listing_cancellations', 'cancelled_by', 'users'],
   ['reviews', 'moderated_by', 'users'],
+  ['report_expenses', 'turf_id', 'turfs'],
 ]) addReferenceRule(referenceRules, collection, field, target, true);
 
 const uniqueRules = [
@@ -259,6 +263,15 @@ export const buildRestorePlan = (backups) => {
         const row = { ...sourceRow };
         delete row._id;
         if (collection === 'users') row.password_hash = null;
+        if (collection === 'report_expenses') {
+          const amountText = typeof row.amount === 'number' && Number.isFinite(row.amount) ? String(row.amount) : row.amount;
+          const amountParts = typeof amountText === 'string' ? /^(\d+)(?:\.(\d{1,2}))?$/.exec(amountText) : null;
+          const amountCents = amountParts ? Number(`${amountParts[1]}${(amountParts[2] || '').padEnd(2, '0')}`) : NaN;
+          if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 999999999999) {
+            throw new RestoreError('Backup contains an invalid report expense amount.');
+          }
+          row.amount = Decimal128.fromString(amountText);
+        }
         const prior = uniqueRows.get(row.id);
         if (prior && stableStringify(prior) !== stableStringify(row)) {
           throw new RestoreError(`Backups contain conflicting records in the ${collection} group.`);

@@ -105,6 +105,10 @@ import {
   setFeatureFlag,
   adminRevenueReport,
   ownerRevenueReport,
+  financialAnalyticsReport,
+  listFinancialExpenses,
+  saveFinancialExpense,
+  deleteFinancialExpense,
   listOwnerCommissionSettings,
   setOwnerCommissionOverride,
   createDispute,
@@ -1784,6 +1788,73 @@ app.get('/api/admin/reports/revenue', requireAuth, requireRole('admin'), async (
   catch (error) { console.error('Admin revenue report failed:', error.message); res.status(500).json({ success: false, message: 'Unable to generate revenue report.' }); }
 });
 
+const validReportDate = (value) => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime()) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
+const reportDateQuery = (req) => {
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+  const granularity = String(req.query.granularity || 'daily');
+  if (!validReportDate(from) || !validReportDate(to) || (from && to && from > to) || !['daily', 'monthly', 'yearly'].includes(granularity)) return null;
+  return { from: from || undefined, to: to || undefined, granularity };
+};
+const validUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
+const reportExpenseCategories = new Set(['utilities', 'maintenance', 'staff', 'supplies', 'rent', 'marketing', 'other']);
+const normalizedExpenseBody = (body) => {
+  const amount = Number(body.amount);
+  const expenseDate = String(body.expenseDate || '');
+  const category = String(body.category || '').trim();
+  const description = String(body.description || '').trim();
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99 || !Number.isInteger(amount * 100)) return { error: 'Enter an expense amount greater than zero with up to two decimal places.' };
+  if (!expenseDate || !validReportDate(expenseDate)) return { error: 'Enter a valid expense date.' };
+  if (!reportExpenseCategories.has(category)) return { error: 'Choose a valid expense category.' };
+  if (!description || description.length > 500) return { error: 'Description is required and must be 500 characters or fewer.' };
+  if (body.turfId && !validUuid(body.turfId)) return { error: 'Choose a valid turf.' };
+  return { amount, expenseDate, category, description, turfId: body.turfId || null };
+};
+
+app.get('/api/admin/financial-analytics', requireAuth, requireRole('admin'), async (req, res) => {
+  const dates = reportDateQuery(req);
+  const ownerFilterId = req.query.ownerId ? String(req.query.ownerId) : undefined;
+  const turfId = req.query.turfId ? String(req.query.turfId) : undefined;
+  if (!dates || (ownerFilterId && !validUuid(ownerFilterId)) || (turfId && !validUuid(turfId))) return res.status(400).json({ success: false, message: 'Choose valid report dates, owner, and turf filters.' });
+  try {
+    const data = await financialAnalyticsReport({ ...dates, ownerFilterId, turfId, platformReport: true });
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('Admin financial analytics failed:', error.message);
+    res.status(500).json({ success: false, message: 'Unable to generate financial analytics.' });
+  }
+});
+
+app.get('/api/admin/expenses', requireAuth, requireRole('admin'), async (_req, res) => {
+  try { res.json({ success: true, data: await listFinancialExpenses({ ownerId: null }) }); }
+  catch (error) { console.error('Admin expense list failed:', error.message); res.status(500).json({ success: false, message: 'Unable to load platform expenses.' }); }
+});
+app.post('/api/admin/expenses', requireAuth, requireRole('admin'), async (req, res) => {
+  const input = normalizedExpenseBody(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  try {
+    const data = await saveFinancialExpense({ ownerId: null, actorId: req.user.id, input });
+    res.status(201).json({ success: true, data });
+  } catch (error) { console.error('Admin expense create failed:', error.message); res.status(500).json({ success: false, message: 'Unable to save platform expense.' }); }
+});
+app.put('/api/admin/expenses/:expenseId', requireAuth, requireRole('admin'), async (req, res) => {
+  if (!validUuid(req.params.expenseId)) return res.status(400).json({ success: false, message: 'Choose a valid expense.' });
+  const input = normalizedExpenseBody(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  try {
+    const data = await saveFinancialExpense({ expenseId: req.params.expenseId, ownerId: null, actorId: req.user.id, input });
+    if (!data) return res.status(404).json({ success: false, message: 'Platform expense not found.' });
+    res.json({ success: true, data });
+  } catch (error) { console.error('Admin expense update failed:', error.message); res.status(500).json({ success: false, message: 'Unable to update platform expense.' }); }
+});
+app.delete('/api/admin/expenses/:expenseId', requireAuth, requireRole('admin'), async (req, res) => {
+  if (!validUuid(req.params.expenseId)) return res.status(400).json({ success: false, message: 'Choose a valid expense.' });
+  try {
+    if (!await deleteFinancialExpense({ expenseId: req.params.expenseId, ownerId: null })) return res.status(404).json({ success: false, message: 'Platform expense not found.' });
+    res.json({ success: true, data: { id: req.params.expenseId } });
+  } catch (error) { console.error('Admin expense delete failed:', error.message); res.status(500).json({ success: false, message: 'Unable to delete platform expense.' }); }
+});
+
 app.get('/api/admin/disputes', requireAuth, requireRole('admin'), async (_req, res) => {
   try { res.json({ success: true, data: await listAdminDisputes() }); }
   catch (error) { res.status(500).json({ success: false, message: 'Unable to load disputes.' }); }
@@ -2624,6 +2695,60 @@ app.get('/api/owner/reports', requireAuth, requireRole('turf_owner'), requireApp
   if (!isValidDate(from) || !isValidDate(to) || (from && to && from > to)) return res.status(400).json({ success: false, message: 'Choose a valid report date range.' });
   try { res.json({ success: true, data: await ownerRevenueReport(req.user.id, { from: from || undefined, to: to || undefined }) }); }
   catch (error) { console.error('Owner revenue report failed:', error.message); res.status(500).json({ success: false, message: 'Unable to generate your report.' }); }
+});
+
+app.get('/api/owner/financial-analytics', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  const dates = reportDateQuery(req);
+  const turfId = req.query.turfId ? String(req.query.turfId) : undefined;
+  if (!dates || (turfId && !validUuid(turfId))) return res.status(400).json({ success: false, message: 'Choose valid report dates and turf filter.' });
+  try {
+    const data = await financialAnalyticsReport({ ...dates, ownerId: req.user.id, turfId, platformReport: false });
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('Owner financial analytics failed:', error.message);
+    res.status(500).json({ success: false, message: 'Unable to generate your financial analytics.' });
+  }
+});
+app.get('/api/owner/expenses', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+  const turfId = req.query.turfId ? String(req.query.turfId) : undefined;
+  if (!validReportDate(from) || !validReportDate(to) || (from && to && from > to) || (turfId && !validUuid(turfId))) return res.status(400).json({ success: false, message: 'Choose valid expense filters.' });
+  try { res.json({ success: true, data: await listFinancialExpenses({ ownerId: req.user.id, from: from || undefined, to: to || undefined, turfId }) }); }
+  catch (error) { console.error('Owner expense list failed:', error.message); res.status(500).json({ success: false, message: 'Unable to load your expenses.' }); }
+});
+app.post('/api/owner/expenses', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  const input = normalizedExpenseBody(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  try {
+    const data = await saveFinancialExpense({ ownerId: req.user.id, actorId: req.user.id, turfId: input.turfId, input });
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    const invalidTurf = /selected turf is not owned/i.test(error.message);
+    if (!invalidTurf) console.error('Owner expense create failed:', error.message);
+    res.status(invalidTurf ? 400 : 500).json({ success: false, message: invalidTurf ? error.message : 'Unable to save your expense.' });
+  }
+});
+app.put('/api/owner/expenses/:expenseId', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  if (!validUuid(req.params.expenseId)) return res.status(400).json({ success: false, message: 'Choose a valid expense.' });
+  const input = normalizedExpenseBody(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  try {
+    const data = await saveFinancialExpense({ expenseId: req.params.expenseId, ownerId: req.user.id, actorId: req.user.id, turfId: input.turfId, input });
+    if (!data) return res.status(404).json({ success: false, message: 'Expense not found.' });
+    res.json({ success: true, data });
+  } catch (error) {
+    const invalidTurf = /selected turf is not owned/i.test(error.message);
+    if (!invalidTurf) console.error('Owner expense update failed:', error.message);
+    res.status(invalidTurf ? 400 : 500).json({ success: false, message: invalidTurf ? error.message : 'Unable to update your expense.' });
+  }
+});
+app.delete('/api/owner/expenses/:expenseId', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  if (!validUuid(req.params.expenseId)) return res.status(400).json({ success: false, message: 'Choose a valid expense.' });
+  try {
+    if (!await deleteFinancialExpense({ expenseId: req.params.expenseId, ownerId: req.user.id })) return res.status(404).json({ success: false, message: 'Expense not found.' });
+    res.json({ success: true, data: { id: req.params.expenseId } });
+  } catch (error) { console.error('Owner expense delete failed:', error.message); res.status(500).json({ success: false, message: 'Unable to delete your expense.' }); }
 });
 
 app.post('/api/owner/bookings/:bookingId/check-in', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {

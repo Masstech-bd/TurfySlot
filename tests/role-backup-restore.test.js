@@ -84,6 +84,54 @@ test('merges identical records, removes Mongo _id values, and leaves non-admin p
   });
 });
 
+test('restores report expense amounts as exact MongoDB decimals', () => {
+  const plan = buildRestorePlan(makeBackups({
+    owners: {
+      report_expenses: [{
+        id: 'expense-1',
+        owner_id: 'owner-1',
+        turf_id: 'turf-1',
+        amount: '1.15',
+        expense_date: '2026-11-09',
+        category: 'supplies',
+        description: 'Match supplies',
+        created_by: 'owner-1',
+      }],
+    },
+  }));
+
+  assert.equal(plan.get('report_expenses')[0].amount.toString(), '1.15');
+  const platformExpensePlan = buildRestorePlan(makeBackups({
+    admins: {
+      report_expenses: [{
+        id: 'platform-expense-1',
+        owner_id: null,
+        turf_id: null,
+        amount: '20.05',
+        expense_date: '2026-11-09',
+        category: 'utilities',
+        description: 'Office utilities',
+        created_by: 'admin-1',
+      }],
+    },
+  }));
+  assert.equal(platformExpensePlan.get('report_expenses')[0].amount.toString(), '20.05');
+  assert.throws(() => buildRestorePlan(makeBackups({
+    owners: {
+      report_expenses: [{
+        id: 'expense-2',
+        owner_id: 'owner-1',
+        turf_id: 'turf-1',
+        amount: '1.001',
+        expense_date: '2026-11-09',
+        category: 'supplies',
+        description: 'Invalid precision',
+        created_by: 'owner-1',
+      }],
+    },
+  })), /invalid report expense amount/);
+});
+
 test('rejects conflicting duplicate records', () => {
   const backups = makeBackups({
     owners: {

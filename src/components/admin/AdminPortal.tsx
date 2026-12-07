@@ -29,8 +29,10 @@ import {
   Download,
   FileText,
   Trash2,
+  BarChart3,
 } from 'lucide-react';
 import { TournamentsView } from '../tournaments/TournamentsView';
+import { FinancialAnalytics } from '../common/FinancialAnalytics';
 import { apiFetch } from '../../utils/apiClient';
 import { showAppAlert, showAppPrompt } from '../common/AppDialog';
 
@@ -1175,6 +1177,16 @@ export const AdminPortal: React.FC = () => {
             >
               <DollarSign className="w-3.5 h-3.5" />
               <span>Reports & Analytics</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('financial_analytics')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'financial_analytics' ? 'bg-[#C8FF5E] text-[#0A1E14] shadow-md shadow-[#C8FF5E]/20' : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Financial Analytics</span>
             </button>
 
             <button
@@ -3237,6 +3249,10 @@ export const AdminPortal: React.FC = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === 'financial_analytics' && (
+          <FinancialAnalytics role="admin" turfs={turfs} owners={users.filter((user) => user.role === 'turf_owner')} />
         )}
 
         {/* TAB 5: ALL PLATFORM BOOKINGS */}

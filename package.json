@@ -14,6 +14,7 @@
     "db:create-first-admin": "node database/createFirstAdmin.js",
     "db:seed-admin": "node database/seedAdmin.js",
     "test:provider": "node --test tests/database-provider.integration.test.js",
+    "test:financial-analytics": "node --test tests/financial-analytics.test.js",
     "test:role-backup-restore": "node --test tests/role-backup-restore.test.js",
     "test:admin-password-reset": "node --test tests/admin-password-reset.test.js",
     "test:first-admin-creation": "node --test tests/first-admin-creation.test.js",

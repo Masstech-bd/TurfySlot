@@ -139,6 +139,7 @@ old one is not progress.
 - Section 87. Admin-Managed Home-Page Hero Filterss
 - Section 88. Admin-Managed Meta Pixel
 - Section 89. Admin-Managed Google Analytics and Ads Conversion Tracking
+- Section 90. Owner and Admin Financial Analytics
 - Section 63. Automatic Booking Completion and Owner Override
 - Section 62. Explicit Weekly Availability Required for Public Turf Listings
 
@@ -5615,7 +5616,7 @@ The application must support PostgreSQL and MongoDB as alternative database prov
 ### 82.1 Scope
 
 - The authenticated Admin panel provides three separate JSON download actions: Player Accounts, Turf Owner Accounts, and Admin Accounts. These are export-only backups; importing or restoring them is supported only through the guarded one-time procedure in Section 84.
-- Each export includes the selected role's account/profile data and related application records. Player exports include that player's bookings and related booking records, reviews, favorites, and notifications. Owner exports include the owner's profile, turfs, staff assignments, bookings for those turfs, manual-booking records, payments, refunds, wallet/ledger records, withdrawals, and related operational records. Admin exports include admin account identity/status fields and audit-log entries attributed to admins.
+- Each export includes the selected role's account/profile data and related application records. Player exports include that player's bookings and related booking records, reviews, favorites, and notifications. Owner exports include the owner's profile, turfs, staff assignments, bookings for those turfs, manual-booking records, payments, refunds, wallet/ledger records, withdrawals, recorded owner expenses, and related operational records. Admin exports include admin account identity/status fields, audit-log entries attributed to admins, and platform-level recorded expenses.
 - The Admin Accounts export includes account identity/status (including email and role) for login-account reference, but never includes password hashes, plaintext passwords, access/refresh tokens, authentication codes, or session secrets.
 - No export includes gateway/SMTP credentials or ciphertext, encryption keys, private business verification documents, or unrelated platform settings. Secrets and sensitive fields are excluded server-side, not merely hidden in the UI.
 - Every export endpoint requires a fresh authenticated, database-backed Admin role check. Exports are generated from the currently selected database provider without mutating data. Responses use JSON attachment downloads and include the export category and generation timestamp.
@@ -5625,7 +5626,7 @@ The application must support PostgreSQL and MongoDB as alternative database prov
 
 - [ ] Admins can download separate valid JSON files for Player Accounts, Turf Owner Accounts, and Admin Accounts.
 - [ ] Each file includes the selected accounts and their related records, scoped so one player's or owner's export cannot include another account's unrelated records.
-- [ ] Admin exports include admin account identity/status and admin-attributed audit history, but no password hashes, tokens, authentication codes, session secrets, gateway/SMTP credentials or ciphertext, encryption keys, private verification documents, or unrelated settings.
+- [ ] Admin exports include admin account identity/status, admin-attributed audit history, and platform-level recorded expenses, but no password hashes, tokens, authentication codes, session secrets, gateway/SMTP credentials or ciphertext, encryption keys, private verification documents, or unrelated settings.
 - [ ] Non-admin, unauthenticated, and suspended accounts cannot access any export endpoint.
 - [ ] Exports work with both PostgreSQL and MongoDB and do not change source data.
 - [ ] Export failures return an explicit safe error; successful exports download as correctly named JSON attachments.
@@ -5677,6 +5678,7 @@ The application must support PostgreSQL and MongoDB as alternative database prov
 
 - Section 82 deliberately excludes password hashes. During restore, imported player, owner, and staff accounts have no configured password and must use the existing account-recovery/setup process before logging in.
 - The importer securely prompts for a new password for each imported admin account and stores only its bcrypt hash using the platform's configured minimum cost. The password is not echoed, written to logs, or saved in the backup.
+- Owner backup imports preserve recorded owner expenses and their optional turf associations.
 - Every imported account receives a fresh token version so access and refresh tokens issued by the source deployment cannot authenticate against the restored records.
 - Private owner payout details and verification documents, as well as uploaded images, are not present in the exports and are not reconstructed. They must be configured or uploaded again where needed.
 - Records that depend on data excluded from the exports must be detected and reported as a validation error; the importer must not silently fabricate missing records or claim a complete restore.
@@ -5825,3 +5827,31 @@ The application must support PostgreSQL and MongoDB as alternative database prov
 - [ ] CSP permits the required Google tag endpoints without weakening unrelated script restrictions.
 - [ ] Tracking configuration cannot change booking or payment outcomes; existing Meta Pixel behavior remains intact.
 - [ ] With the Pixel disabled or unconfigured, all application flows work normally and no Pixel script or event is sent.
+
+
+## 90. Owner and Admin Financial Analytics
+
+### 90.1 Scope
+
+- Add a detailed, responsive Financial Analytics page to the turf-owner panel and the admin panel. Owners see only bookings, turfs, and expenses belonging to their account. Admins see platform-wide reports and may filter reports by owner and/or turf.
+- Reports support daily, monthly, yearly, and custom start/end date ranges. Date boundaries use Bangladesh local calendar dates and are validated server-side. Results include summary values, visual charts, and accessible tabular detail for the selected range.
+- Include these charts: income versus recorded expenses over time; booking-count trends; revenue by turf; booking start-time distribution (peak booking hours); and payment-method breakdown. The payment breakdown identifies the online gateway or manual payment method and reports booking count and amount. Pending, failed, expired, and unpaid bookings are excluded from revenue and payment totals; cancellation/refund status treatment follows the existing report rules.
+- Owner income is the owner-attributable booking earnings recorded on eligible bookings. Platform income in the unfiltered admin report is the platform revenue already recorded on eligible bookings. The report must use saved booking amounts and must not recompute or rewrite historic financial records.
+- Expenses are explicit, manually recorded operating expenses; the platform must not infer expense amounts from gateway fees, refunds, withdrawals, or booking amounts. An expense has an amount, date, category (`utilities`, `maintenance`, `staff`, `supplies`, `rent`, `marketing`, or `other`), description, creator, and optional turf association. Turf owners may create, read, update, and delete their own expenses only. Admins may create, read, update, and delete platform-level expenses; admin owner/turf report filters show the selected owner's recorded expenses without modifying them.
+- Expense records persist through both supported database providers using a versioned PostgreSQL migration and the MongoDB migration mechanism. Expense mutations must be owner-scoped or admin-authorized and must not alter booking, payment, wallet, refund, or withdrawal records.
+- Recorded owner expenses are included in the owner's Section 82 JSON backup; platform-level expenses are included in the admin backup and restored with exact decimal amounts under Section 84.
+- Provide browser Print / Save as PDF for the currently selected report, including charts, selected filters, summary metrics, and detailed tables. Printed content must be readable in print layout and user-provided text must render safely as text.
+- All charts, filters, tables, and print controls must remain usable on mobile, tablet, and desktop. No third-party chart service or PDF service is added.
+
+### 90.2 Definition of Done
+
+- [ ] Owners and admins can open the responsive Financial Analytics page from their respective panels; owner data access is restricted server-side to the authenticated owner's turfs and records.
+- [ ] Daily, monthly, yearly, and custom date ranges return consistent results in PostgreSQL and MongoDB; admin owner/turf filters cannot expose unrelated private user data.
+- [ ] The five specified charts display the same figures as their accompanying detailed tables and the existing saved booking/payment records.
+- [ ] Owners can record and manage their own expenses, including an optional turf association; admins can manage platform-level expenses. Invalid amounts, dates, categories, or descriptions are rejected server-side.
+- [ ] Income-versus-expense values use recorded income and expense entries only; missing expense entries are shown as zero, not estimated.
+- [ ] Print / Save PDF includes the selected date range, filters, chart summaries, and detailed report tables, and safely renders stored text.
+- [ ] Mobile layouts do not require horizontal scrolling for the analytics page; wider detail tables may scroll within their own container.
+- [ ] Expense operations and report endpoints enforce role/ownership authorization and never mutate historical financial records.
+- [ ] Owner and platform expense records are preserved with exact decimal amounts by the corresponding Section 82/84 JSON backup and restore flows.
+- [ ] Automated tests cover report date aggregation, owner/admin scoping, expense CRUD authorization and validation, payment-method grouping, and provider parity.

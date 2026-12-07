@@ -24,9 +24,11 @@ import {
   Sparkles,
   Trophy,
   Search,
+  BarChart3,
 } from 'lucide-react';
 import { TournamentsView } from '../tournaments/TournamentsView';
 import { TurfMap } from '../common/LazyTurfMap';
+import { FinancialAnalytics } from '../common/FinancialAnalytics';
 import { showAppAlert, showAppPrompt } from '../common/AppDialog';
 import { formatBDDate, formatBDTime, formatBDTimeRange, getBDDateString, getBDNow } from '../../utils/datetime';
 import { apiFetch } from '../../utils/apiClient';
@@ -999,6 +1001,15 @@ export const OwnerPortal: React.FC = () => {
               >
                 <Wallet className="w-3.5 h-3.5" />
                 <span>Wallet & Payouts</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('analytics')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
+                  activeTab === 'analytics' ? 'bg-[#C8FF5E] text-[#0A1E14] shadow-md shadow-[#C8FF5E]/20' : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Analytics</span>
               </button>
               {settings.featureFlags?.tournament_enabled && <button
                 onClick={() => setActiveTab('tournaments')}
@@ -2394,6 +2405,10 @@ export const OwnerPortal: React.FC = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === 'analytics' && (
+          <FinancialAnalytics role="owner" turfs={myTurfs} />
         )}
 
         {/* ========================================================================= */}
