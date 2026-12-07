@@ -46,7 +46,7 @@ const shortPeriod = (period: string) => period.length === 10
   : period;
 
 const ChartCard: React.FC<{ title: string; subtitle?: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
-  <section className="min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-4 sm:p-5">
+  <section className="analytics-chart-card min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-4 sm:p-5">
     <h3 className="text-sm font-bold text-white">{title}</h3>
     {subtitle && <p className="mt-1 text-[11px] text-white/55">{subtitle}</p>}
     <div className="mt-4">{children}</div>
@@ -69,7 +69,7 @@ const IncomeExpenseChart: React.FC<{ rows: Trend[] }> = ({ rows }) => {
       <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#C8FF5E]" />Income</span>
       <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-sky-400" />Expenses</span>
     </div>
-    <svg role="img" aria-label="Income and expenses over time" viewBox={`0 0 ${width} ${height + 28}`} className="h-48 w-full overflow-visible">
+    <svg role="img" aria-label="Income and expenses over time" viewBox={`0 0 ${width} ${height + 28}`} className="analytics-chart-svg h-48 w-full overflow-visible">
       {[0, 0.5, 1].map((fraction) => <line key={fraction} x1={padX} x2={width - padX} y1={padY + fraction * (height - padY * 2)} y2={padY + fraction * (height - padY * 2)} stroke="rgba(255,255,255,.1)" />)}
       <path d={path('income')} fill="none" stroke="#C8FF5E" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
       <path d={path('expenses')} fill="none" stroke="#38bdf8" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
@@ -79,8 +79,8 @@ const IncomeExpenseChart: React.FC<{ rows: Trend[] }> = ({ rows }) => {
         {labelIndexes.has(index) && <text x={x(index)} y={height + 17} textAnchor="middle" fill="#aab7ae" fontSize="10">{shortPeriod(row.period)}</text>}
       </g>)}
     </svg>
-    <div className="mt-2 overflow-x-auto">
-      <table className="w-full min-w-[400px] text-left text-[11px] text-white/70">
+    <div className="analytics-table-wrap mt-2 overflow-x-auto">
+      <table className="analytics-detail-table w-full min-w-[400px] text-left text-[11px] text-white/70">
         <thead><tr className="border-b border-white/10 text-white/45"><th className="py-2">Period</th><th>Income</th><th>Expenses</th><th>Bookings</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.period} className="border-b border-white/5"><td className="py-2">{row.period}</td><td>{formatMoney(row.income)}</td><td>{formatMoney(row.expenses)}</td><td>{row.booking_count}</td></tr>)}</tbody>
       </table>
@@ -91,14 +91,14 @@ const IncomeExpenseChart: React.FC<{ rows: Trend[] }> = ({ rows }) => {
 const BarChart: React.FC<{ rows: Array<{ label: string; value: number; detail?: string }>; currency?: boolean; emptyText: string }> = ({ rows, currency = false, emptyText }) => {
   if (!rows.length) return <p className="py-10 text-center text-xs text-white/45">{emptyText}</p>;
   const maximum = Math.max(1, ...rows.map((row) => row.value));
-  return <div className="space-y-3">
-    {rows.map((row) => <div key={row.label} className="grid grid-cols-[minmax(75px,1fr)_3fr_auto] items-center gap-2 text-[10px] sm:gap-3 sm:text-xs">
-      <span className="truncate text-white/75" title={row.label}>{row.label}</span>
-      <span className="h-2.5 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-[#C8FF5E]" style={{ width: `${Math.max(row.value > 0 ? 2 : 0, row.value / maximum * 100)}%` }} /></span>
-      <span className="min-w-12 text-right font-semibold text-white">{currency ? formatMoney(row.value) : row.value}{row.detail ? <small className="block text-white/40">{row.detail}</small> : null}</span>
+  return <div className="analytics-bar-chart space-y-3">
+    {rows.map((row) => <div key={row.label} className="analytics-bar-row grid grid-cols-[minmax(75px,1fr)_3fr_auto] items-center gap-2 text-[10px] sm:gap-3 sm:text-xs">
+      <span className="analytics-bar-label truncate text-white/75" title={row.label}>{row.label}</span>
+      <span className="analytics-bar-track h-2.5 overflow-hidden rounded-full bg-white/10"><span className="analytics-bar-fill block h-full rounded-full bg-[#C8FF5E]" style={{ width: `${Math.max(row.value > 0 ? 2 : 0, row.value / maximum * 100)}%` }} /></span>
+      <span className="analytics-bar-value min-w-12 text-right font-semibold text-white">{currency ? formatMoney(row.value) : row.value}{row.detail ? <small className="block text-white/40">{row.detail}</small> : null}</span>
     </div>)}
-    <div className="max-h-44 overflow-y-auto overflow-x-auto pt-2">
-      <table className="w-full min-w-[320px] text-left text-[11px] text-white/70">
+    <div className="analytics-table-wrap max-h-44 overflow-y-auto overflow-x-auto pt-2">
+      <table className="analytics-detail-table w-full min-w-[320px] text-left text-[11px] text-white/70">
         <thead><tr className="border-b border-white/10 text-white/45"><th className="py-2">Turf / hour</th><th>{currency ? 'Revenue' : 'Bookings'}</th><th>Details</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={`detail-${row.label}`} className="border-b border-white/5"><td className="py-2">{row.label}</td><td>{currency ? formatMoney(row.value) : row.value}</td><td>{row.detail || '—'}</td></tr>)}</tbody>
       </table>
@@ -110,12 +110,12 @@ const PaymentBreakdown: React.FC<{ rows: AnalyticsReport['paymentMethods'] }> = 
   if (!rows.length) return <p className="py-10 text-center text-xs text-white/45">No paid bookings for this period.</p>;
   const shades = ['#C8FF5E', '#38bdf8', '#fbbf24', '#c084fc', '#fb7185', '#34d399'];
   const total = rows.reduce((sum, item) => sum + item.amount, 0);
-  return <div className="space-y-3">
-    <div role="img" aria-label="Payment method amounts as a proportional stacked bar" className="flex h-4 overflow-hidden rounded-full bg-white/10">
+  return <div className="analytics-payment-breakdown space-y-3">
+    <div role="img" aria-label="Payment method amounts as a proportional stacked bar" className="analytics-payment-stack flex h-4 overflow-hidden rounded-full bg-white/10">
       {rows.map((row, index) => <span key={row.method} style={{ width: `${total ? row.amount * 100 / total : 0}%`, backgroundColor: shades[index % shades.length] }} />)}
     </div>
-    <div className="max-h-56 overflow-y-auto overflow-x-auto">
-      <table className="w-full min-w-[360px] text-left text-[11px] text-white/70">
+    <div className="analytics-table-wrap max-h-56 overflow-y-auto overflow-x-auto">
+      <table className="analytics-detail-table w-full min-w-[360px] text-left text-[11px] text-white/70">
         <thead><tr className="border-b border-white/10 text-white/45"><th className="py-2">Payment method</th><th>Bookings</th><th>Amount</th><th>Share</th></tr></thead>
         <tbody>{rows.map((row, index) => <tr key={row.method} className="border-b border-white/5"><td className="py-2"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: shades[index % shades.length] }} />{row.method.replaceAll('_', ' ')}</td><td>{row.booking_count}</td><td>{formatMoney(row.amount)}</td><td>{(total ? row.amount * 100 / total : 0).toFixed(1)}%</td></tr>)}</tbody>
       </table>
@@ -208,10 +208,78 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
     const selectedOwner = owners.find((owner) => owner.id === ownerId)?.name;
     const selectedTurf = turfs.find((turf) => turf.id === turfId)?.name;
     const selectedFilters = [selectedOwner, selectedTurf].filter(Boolean).map(escapeHtml).join(' · ');
+    const reportScope = selectedTurf || selectedOwner || (role === 'owner' ? 'All owned turfs' : 'Platform-wide');
+    const generatedAt = new Intl.DateTimeFormat('en-BD', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka',
+    }).format(new Date());
     printWindow.document.open();
-    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Financial analytics</title><style>
-      @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#14231a;margin:0}h1{font-size:22px;margin:0 0 5px}h2,h3{font-size:14px;color:#14231a}p{color:#58665d}.analytics-print-root{display:block}.analytics-print-root section{background:#fff!important;border:1px solid #ccd5ce!important;border-radius:8px;margin:12px 0;padding:12px;break-inside:avoid}.analytics-print-root section h3{color:#14231a}.analytics-print-root section p,.analytics-print-root section span,.analytics-print-root section td,.analytics-print-root section th{color:#26352c!important}.analytics-print-root section svg text{fill:#26352c!important}.analytics-print-root section svg line{stroke:#dbe2dc!important}.analytics-print-root .no-print{display:none!important}.analytics-print-root table{width:100%;border-collapse:collapse;font-size:10px}.analytics-print-root th,.analytics-print-root td{text-align:left;padding:5px;border-bottom:1px solid #dbe2dc}.analytics-print-root .bg-white\\/10{background:#dbe2dc!important}.analytics-print-root .bg-\\[\\#C8FF5E\\]{background:#537d00!important}.analytics-print-root .bg-sky-400{background:#1681ad!important}.analytics-print-root .text-white{color:#14231a!important}.analytics-print-root .text-white\\/70{color:#26352c!important}.analytics-print-root .border-white\\/5,.analytics-print-root .border-white\\/10{border-color:#dbe2dc!important}.analytics-print-root .text-\\[\\#C8FF5E\\]{color:#537d00!important}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
-      </style></head><body><h1>TurfySlot Financial Analytics</h1><p>Report period: ${escapeHtml(from)} to ${escapeHtml(to)}${selectedFilters ? ` · ${selectedFilters}` : ''}</p><main class="analytics-print-root">${markup}</main><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),200));</script></body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Financial analytics · TurfySlot</title><style>
+      @page{size:A4 landscape;margin:12mm}
+      *{box-sizing:border-box}
+      body{margin:0;background:#f2f5f2;color:#18251d;font:12px/1.45 Inter,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .report-page{max-width:1320px;margin:0 auto;padding:24px}
+      .report-masthead{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:0 0 14px;border-bottom:1px solid #dbe3dc}
+      .brand{display:flex;align-items:center;gap:10px;color:#183122;font-size:16px;font-weight:800;letter-spacing:-.03em}
+      .brand-mark{display:grid;width:34px;height:34px;place-items:center;border-radius:11px;background:#173c28;color:#d8ff83;font-size:13px;letter-spacing:0}
+      .masthead-label,.eyebrow{color:#60816a;font-size:9px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+      .generated-at{color:#718078;font-size:10px;text-align:right}
+      .report-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:20px 0 16px}
+      .report-intro h1{margin:4px 0 5px;color:#183122;font-size:28px;line-height:1.1;letter-spacing:-.04em}
+      .report-intro p{margin:0;color:#6a776f;font-size:11px}
+      .report-scope{flex:none;padding:8px 12px;border:1px solid #dbe5d8;border-radius:999px;background:#f8fbf6;color:#35503c;font-size:10px;font-weight:700}
+      .report-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+      .meta-item{padding:9px 12px;border:1px solid #e1e7e1;border-radius:10px;background:#fff}
+      .meta-label{display:block;margin-bottom:3px;color:#839087;font-size:8px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+      .meta-value{color:#25382b;font-size:10px;font-weight:700}
+      .analytics-print-root{display:flex;flex-direction:column;gap:12px}
+      .analytics-screen-header,.analytics-print-root .no-print{display:none!important}
+      .analytics-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+      .analytics-summary-card{min-width:0;padding:13px 15px;border:1px solid #e0e7e0;border-top:3px solid #759b42;border-radius:11px;background:#fff}
+      .analytics-summary-label{color:#748177;font-size:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+      .analytics-summary-value{margin-top:5px;color:#1c3928;font-size:20px;font-weight:800;letter-spacing:-.03em}
+      .analytics-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      .analytics-print-root section{min-width:0;margin:0;padding:14px;border:1px solid #e0e7e0;border-radius:12px;background:#fff!important;break-inside:avoid}
+      .analytics-chart-card h3,.analytics-expenses-card h3{margin:0;color:#1b3525;font-size:12px;font-weight:800}
+      .analytics-chart-card p,.analytics-expenses-card p{margin:4px 0 0;color:#718078;font-size:9px}
+      .analytics-chart-card>div{margin-top:10px}
+      .analytics-chart-svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
+      .analytics-chart-svg text{fill:#69786f!important;font-family:Arial,sans-serif}
+      .analytics-chart-svg line{stroke:#e2e8e2!important}
+      .analytics-table-wrap{max-height:none!important;margin-top:8px;overflow:visible!important}
+      .analytics-detail-table{width:100%;min-width:0!important;border-collapse:collapse;color:#33443a;font-size:9px}
+      .analytics-detail-table th{padding:7px 6px;border-bottom:1px solid #dce5dc;background:#f5f8f4;color:#657369;font-size:8px;font-weight:800;text-transform:uppercase}
+      .analytics-detail-table td{padding:7px 6px;border-bottom:1px solid #edf1ed;color:#35443a}
+      .analytics-detail-table tbody tr:nth-child(even){background:#fafcf9}
+      .analytics-bar-chart{display:flex;flex-direction:column;gap:8px}
+      .analytics-bar-row{display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;align-items:center;gap:9px;color:#425147;font-size:9px}
+      .analytics-bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#526158}
+      .analytics-bar-track{height:8px;overflow:hidden;border-radius:99px;background:#edf2eb}
+      .analytics-bar-fill{height:100%;border-radius:99px;background:#8fb84e}
+      .analytics-bar-value{min-width:52px;color:#24392b;text-align:right;font-size:9px;font-weight:800}
+      .analytics-bar-value small{display:block;color:#839087;font-size:8px;font-weight:500}
+      .analytics-payment-stack{display:flex;height:12px;overflow:hidden;border-radius:99px;background:#edf2eb}
+      .analytics-payment-breakdown td:first-child{text-transform:capitalize}
+      .analytics-expenses-card{margin-top:0!important}
+      .analytics-expenses-card>div:last-child{margin-top:10px;border-color:#e0e7e0!important;border-radius:10px}
+      .analytics-expenses-card .analytics-detail-table{font-size:9px}
+      .analytics-expenses-card td:nth-child(3){max-width:340px;white-space:normal;overflow-wrap:anywhere}
+      .analytics-print-root .text-white,.analytics-print-root .text-white\\/70,.analytics-print-root .text-white\\/75{color:#35443a!important}
+      .analytics-print-root .text-white\\/45,.analytics-print-root .text-white\\/50,.analytics-print-root .text-white\\/55,.analytics-print-root .text-white\\/60{color:#718078!important}
+      .analytics-print-root .text-\\[\\#C8FF5E\\]{color:#527d31!important}
+      .analytics-print-root .bg-\\[\\#C8FF5E\\]{background:#8fb84e!important}
+      .analytics-print-root .bg-sky-400{background:#54a9c5!important}
+      .analytics-print-root .border-white\\/5,.analytics-print-root .border-white\\/10{border-color:#e2e8e2!important}
+      .analytics-print-root .bg-white\\/10{background:#edf2eb!important}
+      .report-footer{display:flex;justify-content:space-between;margin-top:14px;padding-top:9px;border-top:1px solid #dbe3dc;color:#819087;font-size:8px}
+      @media print{body{background:#fff}.report-page{max-width:none;padding:0}.analytics-print-root{gap:9px}.analytics-print-root section{break-inside:avoid}.report-footer{position:static}}
+      @media screen and (max-width:800px){.report-page{padding:16px}.report-intro{align-items:flex-start;flex-direction:column}.report-meta{grid-template-columns:1fr}.analytics-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-chart-grid{grid-template-columns:1fr}}
+      </style></head><body><main class="report-page">
+      <div class="report-masthead"><div class="brand"><span class="brand-mark">TS</span><span>TurfySlot</span><span class="masthead-label">Business insights</span></div><div class="generated-at">Prepared ${escapeHtml(generatedAt)}</div></div>
+      <header class="report-intro"><div><div class="eyebrow">Financial analytics report</div><h1>Financial performance</h1><p>Booking income, operating costs and payment activity for the selected period.</p></div><span class="report-scope">${escapeHtml(reportScope)}</span></header>
+      <div class="report-meta"><div class="meta-item"><span class="meta-label">Report period</span><span class="meta-value">${escapeHtml(from)} — ${escapeHtml(to)}</span></div><div class="meta-item"><span class="meta-label">Income basis</span><span class="meta-value">${escapeHtml(incomeLabel)}</span></div><div class="meta-item"><span class="meta-label">Filters</span><span class="meta-value">${selectedFilters || 'No additional filters'}</span></div></div>
+      <section class="analytics-print-root">${markup}</section>
+      <footer class="report-footer"><span>TurfySlot · Financial analytics</span><span>Amounts shown in BDT · Generated ${escapeHtml(generatedAt)}</span></footer>
+      </main><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));</script></body></html>`);
     printWindow.document.close();
   };
 
@@ -221,8 +289,8 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
   const heading = role === 'owner' ? 'Owner Financial Analytics' : 'Platform Financial Analytics';
   const incomeLabel = role === 'admin' && !ownerId && !turfId ? 'Platform income' : 'Owner income';
 
-  return <div ref={printRoot} className="space-y-5">
-    <div className="flex flex-col gap-3 border-b border-white/10 pb-4 lg:flex-row lg:items-end lg:justify-between">
+  return <div ref={printRoot} className="analytics-print-root space-y-5">
+    <div className="analytics-screen-header flex flex-col gap-3 border-b border-white/10 pb-4 lg:flex-row lg:items-end lg:justify-between">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-black text-white"><BarChart3 className="h-5 w-5 text-[#C8FF5E]" />{heading}</h2>
         <p className="mt-1 text-xs text-white/55">Detailed booking income, recorded expenses, and payment activity.</p>
@@ -264,22 +332,22 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
       <p className="flex items-end gap-2 pb-2 text-[11px] text-white/45"><CalendarDays className="h-4 w-4" />{from} — {to}{ownerName ? ` · ${ownerName}` : ''}</p>
     </div>
 
-    {error && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-sm text-rose-200">{error}</div>}
-    {loading && <div role="status" className="text-xs text-white/55">Loading analytics…</div>}
+    {error && <div role="alert" className="no-print rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-sm text-rose-200">{error}</div>}
+    {loading && <div role="status" className="no-print text-xs text-white/55">Loading analytics…</div>}
 
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div className="analytics-summary-grid grid grid-cols-2 gap-3 xl:grid-cols-4">
       {[
         { label: incomeLabel, value: report.summary.income, color: 'text-[#C8FF5E]' },
         { label: 'Recorded expenses', value: report.summary.expenses, color: 'text-sky-300' },
         { label: 'Net after expenses', value: report.summary.net, color: report.summary.net >= 0 ? 'text-emerald-300' : 'text-rose-300' },
         { label: 'Bookings in period', value: report.summary.booking_count, color: 'text-white', count: true },
-      ].map((card) => <div key={card.label} className="min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-3 sm:p-4">
-        <div className="text-[9px] uppercase tracking-wide text-white/45 sm:text-[10px]">{card.label}</div>
-        <div className={`mt-2 truncate text-base font-black sm:text-xl ${card.color}`}>{card.count ? card.value : formatMoney(card.value)}</div>
+      ].map((card) => <div key={card.label} className="analytics-summary-card min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-3 sm:p-4">
+        <div className="analytics-summary-label text-[9px] uppercase tracking-wide text-white/45 sm:text-[10px]">{card.label}</div>
+        <div className={`analytics-summary-value mt-2 truncate text-base font-black sm:text-xl ${card.color}`}>{card.count ? card.value : formatMoney(card.value)}</div>
       </div>)}
     </div>
 
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+    <div className="analytics-chart-grid grid grid-cols-1 gap-4 xl:grid-cols-2">
       <ChartCard title="Income vs expenses" subtitle="Recorded booking income and manually entered expenses by period.">
         <IncomeExpenseChart rows={report.trends} />
       </ChartCard>
@@ -290,8 +358,8 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
             <span className="h-3 flex-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-sky-400" style={{ width: `${Math.max(row.booking_count ? 2 : 0, row.booking_count / maxTrend * 100)}%` }} /></span>
             <span className="w-8 text-right font-semibold text-white">{row.booking_count}</span>
           </div>)}
-          <div className="max-h-44 overflow-y-auto overflow-x-auto">
-            <table className="w-full min-w-[300px] text-left text-[11px] text-white/70"><thead><tr className="border-b border-white/10 text-white/45"><th className="py-2">Period</th><th>Bookings</th><th>Income</th></tr></thead><tbody>{report.trends.map((row) => <tr key={`detail-${row.period}`} className="border-b border-white/5"><td className="py-2">{row.period}</td><td>{row.booking_count}</td><td>{formatMoney(row.income)}</td></tr>)}</tbody></table>
+          <div className="analytics-table-wrap max-h-44 overflow-y-auto overflow-x-auto">
+            <table className="analytics-detail-table w-full min-w-[300px] text-left text-[11px] text-white/70"><thead><tr className="border-b border-white/10 text-white/45"><th className="py-2">Period</th><th>Bookings</th><th>Income</th></tr></thead><tbody>{report.trends.map((row) => <tr key={`detail-${row.period}`} className="border-b border-white/5"><td className="py-2">{row.period}</td><td>{row.booking_count}</td><td>{formatMoney(row.income)}</td></tr>)}</tbody></table>
           </div>
         </div> : <p className="py-10 text-center text-xs text-white/45">No booking trend for this period.</p>}
       </ChartCard>
@@ -306,7 +374,7 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
       </ChartCard>
     </div>
 
-    <section className="rounded-2xl border border-white/10 bg-[#0A1E14] p-4 sm:p-5">
+    <section className="analytics-expenses-card rounded-2xl border border-white/10 bg-[#0A1E14] p-4 sm:p-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div><h3 className="text-sm font-bold text-white">Recorded expenses</h3><p className="mt-1 text-[11px] text-white/50">{role === 'owner' ? 'Add costs for your business or an individual turf.' : ownerId || turfId ? 'Owner expenses for the selected scope are view-only.' : 'Record platform operating costs; these are not inferred from payment fees.'}</p></div>
         {isPlatformExpenseScope && <span className="text-[10px] text-white/45">Platform-level</span>}
@@ -320,8 +388,8 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
         <button disabled={saving} type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#C8FF5E] px-3 py-2 text-xs font-bold text-[#0A1E14] disabled:opacity-50"><Plus className="h-4 w-4" />{saving ? 'Saving…' : editingExpenseId ? 'Update expense' : 'Add expense'}</button>
         {editingExpenseId && <button type="button" onClick={resetExpense} className="rounded-xl border border-white/15 px-3 py-2 text-xs text-white">Cancel edit</button>}
       </form>}
-      <div className="mt-4 overflow-x-auto rounded-xl border border-white/10">
-        <table className="w-full min-w-[620px] text-left text-[11px] text-white/75">
+      <div className="analytics-table-wrap mt-4 overflow-x-auto rounded-xl border border-white/10">
+        <table className="analytics-detail-table w-full min-w-[620px] text-left text-[11px] text-white/75">
           <thead className="bg-white/[0.03] text-white/45"><tr><th className="p-3">Date</th><th className="p-3">Category</th><th className="p-3">Description</th><th className="p-3">Turf</th><th className="p-3 text-right">Amount</th>{(role === 'owner' || isPlatformExpenseScope) && <th className="no-print p-3">Actions</th>}</tr></thead>
           <tbody>{report.expenses.map((expense) => <tr key={expense.id} className="border-t border-white/5"><td className="p-3">{expense.expense_date}</td><td className="p-3 capitalize">{expense.category}</td><td className="max-w-64 truncate p-3" title={expense.description}>{expense.description}</td><td className="p-3">{turfs.find((turf) => turf.id === expense.turf_id)?.name || (expense.turf_id ? 'Turf' : 'Business / platform')}</td><td className="p-3 text-right">{formatMoney(Number(expense.amount))}</td>{(role === 'owner' || isPlatformExpenseScope) && <td className="no-print p-3"><div className="flex justify-end gap-2"><button type="button" onClick={() => beginEdit(expense)} className="text-[#C8FF5E] hover:underline">Edit</button><button type="button" onClick={() => void deleteExpense(expense.id)} aria-label="Delete expense" className="text-rose-300"><Trash2 className="h-4 w-4" /></button></div></td>}</tr>)}
           {!report.expenses.length && <tr><td colSpan={6} className="p-6 text-center text-white/40">No recorded expenses for this period.</td></tr>}</tbody>
