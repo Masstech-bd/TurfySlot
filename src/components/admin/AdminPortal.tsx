@@ -2707,8 +2707,8 @@ export const AdminPortal: React.FC = () => {
                           </>}
                           {gateway.provider === 'uddoktapay' && <>
                             {!gateway.isSandbox && <label className="space-y-1">
-                              <span className="block text-[11px] font-semibold text-white/60">Production API Origin</span>
-                              <input type="url" value={gateway.baseUrl || ''} onChange={(event) => updateGateway(gateway.id, { baseUrl: event.target.value })} placeholder="https://pay.your-domain.com" className="w-full rounded-xl border border-white/10 bg-[#0A1E14] p-2 text-xs text-white outline-none focus:border-[#C8FF5E]" />
+                              <span className="block text-[11px] font-semibold text-white/60">Production API Base URL</span>
+                              <input type="url" value={gateway.baseUrl || ''} onChange={(event) => updateGateway(gateway.id, { baseUrl: event.target.value })} placeholder="https://pay.your-domain.com/api" className="w-full rounded-xl border border-white/10 bg-[#0A1E14] p-2 text-xs text-white outline-none focus:border-[#C8FF5E]" />
                             </label>}
                             <label className="space-y-1">
                               <span className="block text-[11px] font-semibold text-white/60">UddoktaPay API Key</span>

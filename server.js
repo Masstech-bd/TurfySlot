@@ -14,6 +14,7 @@ import Redis from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import multer from 'multer';
 import { normalizePublicApiBaseUrl } from './server/publicApiBaseUrl.js';
+import { normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
 import {
   closeDatabase,
   connectDatabase,
@@ -1117,8 +1118,10 @@ app.post('/api/admin/refunds/:refundId/uddoktapay', requireAuth, requireRole('ad
   const requestId = crypto.createHash('sha256').update(`uddoktapay:${req.params.refundId}`).digest('hex').slice(0, 30);
   try {
     const refund = await claimRefundForGateway({ refundId: req.params.refundId, adminId: req.user.id, requestId, gateway: 'uddoktapay' });
-    const apiOrigin = config.isSandbox ? 'https://sandbox.uddoktapay.com' : config.baseUrl;
-    const response = await fetch(`${apiOrigin}/api/refund-payment`, {
+    const apiBaseUrl = config.isSandbox
+      ? 'https://sandbox.uddoktapay.com/api'
+      : config.baseUrl ? normalizeUddoktapayApiBaseUrl(config.baseUrl) : '';
+    const response = await fetch(uddoktapayApiUrl(apiBaseUrl, 'refund-payment'), {
       method: 'POST',
       headers: { 'RT-UDDOKTAPAY-API-KEY': config.apiKey, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1475,7 +1478,7 @@ app.put('/api/admin/payment-gateway-config/:provider', requireAuth, requireRole(
     res.json({ success: true, data: saved });
   } catch (error) {
     const message = String(error.message || '');
-    const expected = /required before enabling|valid UddoktaPay|HTTPS origin|Unsupported payment gateway/i.test(message);
+    const expected = /required before enabling|valid UddoktaPay|HTTPS origin|API base URL must use HTTPS|Unsupported payment gateway/i.test(message);
     if (!expected) console.error(`${provider} configuration save failed:`, message);
     res.status(expected ? 400 : 503).json({ success: false, message: expected ? message : `Unable to save ${provider} settings. Verify its independent server encryption key is configured.` });
   }
@@ -3513,9 +3516,11 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
       return res.json({ success: true, gatewayPageURL: checkoutUrl.href, tranId: booking.transaction_id });
     }
 
-    const apiOrigin = config.isSandbox ? 'https://sandbox.uddoktapay.com' : config.baseUrl;
-    if (!apiOrigin) return res.status(503).json({ success: false, message: 'A production UddoktaPay API origin is required.' });
-    const checkoutResponse = await fetch(`${apiOrigin}/api/checkout-v2`, {
+    const apiBaseUrl = config.isSandbox
+      ? 'https://sandbox.uddoktapay.com/api'
+      : config.baseUrl ? normalizeUddoktapayApiBaseUrl(config.baseUrl) : '';
+    if (!apiBaseUrl) return res.status(503).json({ success: false, message: 'A production UddoktaPay API base URL is required.' });
+    const checkoutResponse = await fetch(uddoktapayApiUrl(apiBaseUrl, 'checkout-v2'), {
       method: 'POST',
       headers: { 'RT-UDDOKTAPAY-API-KEY': config.apiKey, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -3534,7 +3539,7 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
     const checkoutData = await checkoutResponse.json();
     if (checkoutData.status !== true || typeof checkoutData.payment_url !== 'string') throw new Error('UddoktaPay did not return a payment URL.');
     const checkoutUrl = new URL(checkoutData.payment_url);
-    if (checkoutUrl.protocol !== 'https:' || checkoutUrl.origin !== new URL(apiOrigin).origin) throw new Error('UddoktaPay returned an invalid checkout URL.');
+    if (checkoutUrl.protocol !== 'https:' || checkoutUrl.origin !== new URL(apiBaseUrl).origin) throw new Error('UddoktaPay returned an invalid checkout URL.');
     const providerReference = checkoutUrl.pathname.split('/').filter(Boolean).at(-1) || '';
     if (!/^[a-zA-Z0-9_-]{8,160}$/.test(providerReference)) throw new Error('UddoktaPay returned an invalid invoice reference.');
     await savePaymentSession(booking.transaction_id, { provider_reference: providerReference, customer_order_id: String(booking.transaction_id), checkout_url: checkoutUrl.href }, provider);
@@ -3659,9 +3664,11 @@ const verifyAlternativePayment = async ({ provider, providerReference }) => {
     }
     validationId = String(verified.invoice_no || providerReference);
   } else {
-    const apiOrigin = config.isSandbox ? 'https://sandbox.uddoktapay.com' : config.baseUrl;
-    if (!apiOrigin) throw new Error('UddoktaPay production API origin is missing.');
-    const response = await fetch(`${apiOrigin}/api/verify-payment`, {
+    const apiBaseUrl = config.isSandbox
+      ? 'https://sandbox.uddoktapay.com/api'
+      : config.baseUrl ? normalizeUddoktapayApiBaseUrl(config.baseUrl) : '';
+    if (!apiBaseUrl) throw new Error('UddoktaPay production API base URL is missing.');
+    const response = await fetch(uddoktapayApiUrl(apiBaseUrl, 'verify-payment'), {
       method: 'POST', headers: { 'RT-UDDOKTAPAY-API-KEY': config.apiKey, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ invoice_id: providerReference }), signal: AbortSignal.timeout(10_000),
     });

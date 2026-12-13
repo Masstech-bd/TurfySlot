@@ -5,6 +5,7 @@ import { Decimal128, MongoClient } from 'mongodb';
 import { addPricingToAvailability, calculateBaseAmountForSlots, calculateBookingAmounts } from './pricing.js';
 import { buildAddonSnapshots, calculateAddonTotal, getAvailableAddonStock, normalizeAddonSelections } from './addons.js';
 import { getMongoConnectionString } from './mongoConnection.js';
+import { normalizeUddoktapayApiBaseUrl } from '../server/uddoktapayApi.js';
 
 dotenv.config();
 
@@ -2333,11 +2334,9 @@ export const savePaymentGatewayConfig = async ({ provider, config, adminId }) =>
       ? encryptPaymentGatewaySecret(String(config.apiKey).trim(), provider)
       : prior?.apiKeyEncrypted || null;
     record.automatedRefundsEnabled = config.automatedRefundsEnabled === true;
-    record.baseUrl = String(config.baseUrl || '').trim().replace(/\/+$/, '').slice(0, 300);
+    record.baseUrl = String(config.baseUrl || '').trim().slice(0, 300);
     if (record.baseUrl) {
-      let parsed;
-      try { parsed = new URL(record.baseUrl); } catch { throw new Error('Enter a valid UddoktaPay API base URL.'); }
-      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/') throw new Error('UddoktaPay API base URL must be an HTTPS origin without credentials, a path, query, or fragment.');
+      record.baseUrl = normalizeUddoktapayApiBaseUrl(record.baseUrl);
     }
     if (record.isActive && (!record.apiKeyEncrypted || (!record.isSandbox && !record.baseUrl))) throw new Error('UddoktaPay API key and a production API base URL are required before enabling this gateway.');
   }
