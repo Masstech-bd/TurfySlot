@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
 
 test('preserves a configured UddoktaPay API path when constructing endpoint URLs', () => {
   const baseUrl = normalizeUddoktapayApiBaseUrl('https://pay.turfyslot.com/api/');
@@ -13,6 +13,12 @@ test('keeps origin-only settings compatible with the existing /api endpoint path
     uddoktapayApiUrl('https://pay.turfyslot.com', 'verify-payment'),
     'https://pay.turfyslot.com/api/verify-payment',
   );
+});
+
+test('uses the configured production checkout endpoint and preserves the sandbox endpoint', () => {
+  const baseUrl = 'https://pay.turfyslot.com/api';
+  assert.equal(uddoktapayApiUrl(baseUrl, getUddoktapayCheckoutEndpoint(false)), 'https://pay.turfyslot.com/api/checkout');
+  assert.equal(uddoktapayApiUrl('https://sandbox.uddoktapay.com/api', getUddoktapayCheckoutEndpoint(true)), 'https://sandbox.uddoktapay.com/api/checkout-v2');
 });
 
 test('rejects insecure or ambiguous UddoktaPay API base URLs', () => {
