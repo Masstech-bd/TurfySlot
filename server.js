@@ -3535,7 +3535,7 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!checkoutResponse.ok) throw new Error('UddoktaPay checkout request failed.');
+    if (!checkoutResponse.ok) throw new Error(`UddoktaPay checkout request failed (HTTP ${checkoutResponse.status}).`);
     const checkoutData = await checkoutResponse.json();
     if (checkoutData.status !== true || typeof checkoutData.payment_url !== 'string') throw new Error('UddoktaPay did not return a payment URL.');
     const checkoutUrl = new URL(checkoutData.payment_url);
