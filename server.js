@@ -14,7 +14,7 @@ import Redis from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import multer from 'multer';
 import { normalizePublicApiBaseUrl } from './server/publicApiBaseUrl.js';
-import { getUddoktapayCheckoutEndpoint, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayCheckoutHttpErrorMessage, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
 import {
   closeDatabase,
   connectDatabase,
@@ -3535,8 +3535,19 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!checkoutResponse.ok) throw new Error(`UddoktaPay checkout request failed (HTTP ${checkoutResponse.status}).`);
-    const checkoutData = await checkoutResponse.json();
+    let checkoutData;
+    try { checkoutData = await checkoutResponse.json(); }
+    catch { checkoutData = null; }
+    if (!checkoutResponse.ok) {
+      const responseFields = checkoutData && typeof checkoutData === 'object' && !Array.isArray(checkoutData)
+        ? Object.keys(checkoutData).sort().join(',')
+        : typeof checkoutData;
+      console.error(`UddoktaPay checkout request failed (HTTP ${checkoutResponse.status}; response fields: ${responseFields || 'none'}).`);
+      return res.status(502).json({
+        success: false,
+        message: getUddoktapayCheckoutHttpErrorMessage(checkoutResponse.status, checkoutData),
+      });
+    }
     const paymentUrl = getUddoktapayPaymentUrl(checkoutData);
     if (!paymentUrl) {
       const responseFields = checkoutData && typeof checkoutData === 'object' && !Array.isArray(checkoutData)
@@ -3559,7 +3570,16 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
     res.json({ success: true, gatewayPageURL: checkoutUrl.href, tranId: booking.transaction_id });
   } catch (error) {
     console.error(`${provider} checkout initiation failed:`, error.message);
-    res.status(502).json({ success: false, message: `Unable to start ${provider} checkout. Check the gateway settings and try again.` });
+    const message = provider === 'uddoktapay'
+      ? error.name === 'TimeoutError' || error.name === 'AbortError'
+        ? 'UddoktaPay checkout timed out. Check server connectivity and retry.'
+        : error.message === 'UddoktaPay returned an invalid checkout URL.'
+          ? 'UddoktaPay returned an invalid payment link. Verify the configured API base URL.'
+          : error.message === 'UddoktaPay returned an invalid invoice reference.'
+            ? 'UddoktaPay returned an invalid invoice reference. Check the provider response in server logs.'
+            : 'UddoktaPay checkout failed. Check the matching server error log; do not re-enter or share your API key.'
+      : `Unable to start ${provider} checkout. Check the gateway settings and try again.`;
+    res.status(502).json({ success: false, message });
   }
 });
 

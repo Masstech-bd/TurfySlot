@@ -34,4 +34,12 @@ export const getUddoktapayErrorMessage = (response) => {
     .slice(0, 200);
 };
 
+export const getUddoktapayCheckoutHttpErrorMessage = (status, response) => {
+  const httpStatus = Number.isInteger(status) ? status : 502;
+  const providerMessage = getUddoktapayErrorMessage(response);
+  return providerMessage
+    ? `UddoktaPay rejected checkout (HTTP ${httpStatus}): ${providerMessage}`
+    : `UddoktaPay checkout request failed (HTTP ${httpStatus}).`;
+};
+
 export const getUddoktapayCheckoutEndpoint = () => 'checkout-v2';

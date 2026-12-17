@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getUddoktapayCheckoutEndpoint, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayCheckoutHttpErrorMessage, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
 
 test('preserves a configured UddoktaPay API path when constructing endpoint URLs', () => {
   const baseUrl = normalizeUddoktapayApiBaseUrl('https://pay.turfyslot.com/api/');
@@ -34,6 +34,17 @@ test('sanitizes and limits UddoktaPay error messages for checkout feedback', () 
   );
   assert.equal(getUddoktapayErrorMessage({ message: 'message '.repeat(40) }).length, 200);
   assert.equal(getUddoktapayErrorMessage({ message: { detail: 'not plain text' } }), '');
+});
+
+test('exposes a sanitized provider message for rejected HTTP checkout responses', () => {
+  assert.equal(
+    getUddoktapayCheckoutHttpErrorMessage(422, { message: 'Invalid key: contact help@example.com' }),
+    'UddoktaPay rejected checkout (HTTP 422): Invalid key: contact [email redacted]',
+  );
+  assert.equal(
+    getUddoktapayCheckoutHttpErrorMessage(503, null),
+    'UddoktaPay checkout request failed (HTTP 503).',
+  );
 });
 
 test('rejects insecure or ambiguous UddoktaPay API base URLs', () => {
