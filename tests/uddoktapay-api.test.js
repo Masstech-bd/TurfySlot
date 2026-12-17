@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getUddoktapayCheckoutEndpoint, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
 
 test('preserves a configured UddoktaPay API path when constructing endpoint URLs', () => {
   const baseUrl = normalizeUddoktapayApiBaseUrl('https://pay.turfyslot.com/api/');
@@ -15,16 +15,25 @@ test('keeps origin-only settings compatible with the existing /api endpoint path
   );
 });
 
-test('uses the configured production checkout endpoint and preserves the sandbox endpoint', () => {
+test('uses the documented checkout-v2 endpoint for live and sandbox', () => {
   const baseUrl = 'https://pay.turfyslot.com/api';
-  assert.equal(uddoktapayApiUrl(baseUrl, getUddoktapayCheckoutEndpoint(false)), 'https://pay.turfyslot.com/api/checkout');
-  assert.equal(uddoktapayApiUrl('https://sandbox.uddoktapay.com/api', getUddoktapayCheckoutEndpoint(true)), 'https://sandbox.uddoktapay.com/api/checkout-v2');
+  assert.equal(uddoktapayApiUrl(baseUrl, getUddoktapayCheckoutEndpoint()), 'https://pay.turfyslot.com/api/checkout-v2');
+  assert.equal(uddoktapayApiUrl('https://sandbox.uddoktapay.com/api', getUddoktapayCheckoutEndpoint()), 'https://sandbox.uddoktapay.com/api/checkout-v2');
 });
 
 test('accepts a UddoktaPay payment URL without requiring a boolean status field', () => {
   assert.equal(getUddoktapayPaymentUrl({ payment_url: 'https://pay.example/invoice/123' }), 'https://pay.example/invoice/123');
   assert.equal(getUddoktapayPaymentUrl({ status: 'success', payment_url: ' https://pay.example/invoice/123 ' }), 'https://pay.example/invoice/123');
   assert.equal(getUddoktapayPaymentUrl({ status: true }), null);
+});
+
+test('sanitizes and limits UddoktaPay error messages for checkout feedback', () => {
+  assert.equal(
+    getUddoktapayErrorMessage({ message: 'Invalid key: abcdefghijklmnopqrstuvwxyz0123456789\nhelp@example.com; phone 01712345678' }),
+    'Invalid key: [value redacted] [email redacted]; phone [phone redacted]',
+  );
+  assert.equal(getUddoktapayErrorMessage({ message: 'message '.repeat(40) }).length, 200);
+  assert.equal(getUddoktapayErrorMessage({ message: { detail: 'not plain text' } }), '');
 });
 
 test('rejects insecure or ambiguous UddoktaPay API base URLs', () => {

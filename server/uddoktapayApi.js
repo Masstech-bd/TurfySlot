@@ -22,6 +22,16 @@ export const getUddoktapayPaymentUrl = (response) => {
   return paymentUrl || null;
 };
 
-export const getUddoktapayCheckoutEndpoint = (isSandbox) => (
-  isSandbox ? 'checkout-v2' : 'checkout'
-);
+export const getUddoktapayErrorMessage = (response) => {
+  const message = response && typeof response.message === 'string'
+    ? response.message.trim()
+    : '';
+  return message
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email redacted]')
+    .replace(/(?:\+?880|0)?1[3-9]\d{8}/g, '[phone redacted]')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[value redacted]')
+    .slice(0, 200);
+};
+
+export const getUddoktapayCheckoutEndpoint = () => 'checkout-v2';

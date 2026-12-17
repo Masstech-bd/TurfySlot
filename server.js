@@ -14,7 +14,7 @@ import Redis from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import multer from 'multer';
 import { normalizePublicApiBaseUrl } from './server/publicApiBaseUrl.js';
-import { getUddoktapayCheckoutEndpoint, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
 import {
   closeDatabase,
   connectDatabase,
@@ -3520,7 +3520,7 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
       ? 'https://sandbox.uddoktapay.com/api'
       : config.baseUrl ? normalizeUddoktapayApiBaseUrl(config.baseUrl) : '';
     if (!apiBaseUrl) return res.status(503).json({ success: false, message: 'A production UddoktaPay API base URL is required.' });
-    const checkoutResponse = await fetch(uddoktapayApiUrl(apiBaseUrl, getUddoktapayCheckoutEndpoint(config.isSandbox)), {
+    const checkoutResponse = await fetch(uddoktapayApiUrl(apiBaseUrl, getUddoktapayCheckoutEndpoint()), {
       method: 'POST',
       headers: { 'RT-UDDOKTAPAY-API-KEY': config.apiKey, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -3542,7 +3542,14 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
       const responseFields = checkoutData && typeof checkoutData === 'object' && !Array.isArray(checkoutData)
         ? Object.keys(checkoutData).sort().join(',')
         : typeof checkoutData;
-      throw new Error(`UddoktaPay did not return a payment URL (HTTP ${checkoutResponse.status}; response fields: ${responseFields || 'none'}).`);
+      const providerMessage = getUddoktapayErrorMessage(checkoutData);
+      console.error(`UddoktaPay did not return a payment URL (HTTP ${checkoutResponse.status}; response fields: ${responseFields || 'none'}).`);
+      return res.status(502).json({
+        success: false,
+        message: providerMessage
+          ? `UddoktaPay rejected checkout: ${providerMessage}`
+          : 'UddoktaPay responded without a checkout URL. Check its live gateway configuration.',
+      });
     }
     const checkoutUrl = new URL(paymentUrl);
     if (checkoutUrl.protocol !== 'https:' || checkoutUrl.origin !== new URL(apiBaseUrl).origin) throw new Error('UddoktaPay returned an invalid checkout URL.');
