@@ -14,7 +14,7 @@ import Redis from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import multer from 'multer';
 import { normalizePublicApiBaseUrl } from './server/publicApiBaseUrl.js';
-import { getUddoktapayCheckoutEndpoint, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
 import {
   closeDatabase,
   connectDatabase,
@@ -3537,8 +3537,14 @@ app.post('/api/payments/:provider/init', requireAuth, requireRole('player'), pay
     });
     if (!checkoutResponse.ok) throw new Error(`UddoktaPay checkout request failed (HTTP ${checkoutResponse.status}).`);
     const checkoutData = await checkoutResponse.json();
-    if (checkoutData.status !== true || typeof checkoutData.payment_url !== 'string') throw new Error('UddoktaPay did not return a payment URL.');
-    const checkoutUrl = new URL(checkoutData.payment_url);
+    const paymentUrl = getUddoktapayPaymentUrl(checkoutData);
+    if (!paymentUrl) {
+      const responseFields = checkoutData && typeof checkoutData === 'object' && !Array.isArray(checkoutData)
+        ? Object.keys(checkoutData).sort().join(',')
+        : typeof checkoutData;
+      throw new Error(`UddoktaPay did not return a payment URL (HTTP ${checkoutResponse.status}; response fields: ${responseFields || 'none'}).`);
+    }
+    const checkoutUrl = new URL(paymentUrl);
     if (checkoutUrl.protocol !== 'https:' || checkoutUrl.origin !== new URL(apiBaseUrl).origin) throw new Error('UddoktaPay returned an invalid checkout URL.');
     const providerReference = checkoutUrl.pathname.split('/').filter(Boolean).at(-1) || '';
     if (!/^[a-zA-Z0-9_-]{8,160}$/.test(providerReference)) throw new Error('UddoktaPay returned an invalid invoice reference.');

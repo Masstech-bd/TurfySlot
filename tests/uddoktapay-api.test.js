@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getUddoktapayCheckoutEndpoint, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
 
 test('preserves a configured UddoktaPay API path when constructing endpoint URLs', () => {
   const baseUrl = normalizeUddoktapayApiBaseUrl('https://pay.turfyslot.com/api/');
@@ -19,6 +19,12 @@ test('uses the configured production checkout endpoint and preserves the sandbox
   const baseUrl = 'https://pay.turfyslot.com/api';
   assert.equal(uddoktapayApiUrl(baseUrl, getUddoktapayCheckoutEndpoint(false)), 'https://pay.turfyslot.com/api/checkout');
   assert.equal(uddoktapayApiUrl('https://sandbox.uddoktapay.com/api', getUddoktapayCheckoutEndpoint(true)), 'https://sandbox.uddoktapay.com/api/checkout-v2');
+});
+
+test('accepts a UddoktaPay payment URL without requiring a boolean status field', () => {
+  assert.equal(getUddoktapayPaymentUrl({ payment_url: 'https://pay.example/invoice/123' }), 'https://pay.example/invoice/123');
+  assert.equal(getUddoktapayPaymentUrl({ status: 'success', payment_url: ' https://pay.example/invoice/123 ' }), 'https://pay.example/invoice/123');
+  assert.equal(getUddoktapayPaymentUrl({ status: true }), null);
 });
 
 test('rejects insecure or ambiguous UddoktaPay API base URLs', () => {

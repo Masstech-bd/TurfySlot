@@ -15,6 +15,13 @@ export const uddoktapayApiUrl = (baseUrl, endpoint) => (
   `${normalizeUddoktapayApiBaseUrl(baseUrl)}/${String(endpoint).replace(/^\/+/, '')}`
 );
 
+export const getUddoktapayPaymentUrl = (response) => {
+  const paymentUrl = response && typeof response.payment_url === 'string'
+    ? response.payment_url.trim()
+    : '';
+  return paymentUrl || null;
+};
+
 export const getUddoktapayCheckoutEndpoint = (isSandbox) => (
   isSandbox ? 'checkout-v2' : 'checkout'
 );
