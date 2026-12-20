@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getUddoktapayCheckoutEndpoint, getUddoktapayCheckoutHttpErrorMessage, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayCheckoutHttpErrorMessage, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, matchesUddoktapayBookingReference, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from '../server/uddoktapayApi.js';
 
 test('preserves a configured UddoktaPay API path when constructing endpoint URLs', () => {
   const baseUrl = normalizeUddoktapayApiBaseUrl('https://pay.turfyslot.com/api/');
@@ -25,6 +25,14 @@ test('accepts a UddoktaPay payment URL without requiring a boolean status field'
   assert.equal(getUddoktapayPaymentUrl({ payment_url: 'https://pay.example/invoice/123' }), 'https://pay.example/invoice/123');
   assert.equal(getUddoktapayPaymentUrl({ status: 'success', payment_url: ' https://pay.example/invoice/123 ' }), 'https://pay.example/invoice/123');
   assert.equal(getUddoktapayPaymentUrl({ status: true }), null);
+});
+
+test('allows verified invoice references linked locally when optional booking metadata is omitted', () => {
+  const transactionId = 'booking-transaction-123';
+  assert.equal(matchesUddoktapayBookingReference({}, transactionId), true);
+  assert.equal(matchesUddoktapayBookingReference({ metadata: { order_id: '' } }, transactionId), true);
+  assert.equal(matchesUddoktapayBookingReference({ metadata: { order_id: transactionId } }, transactionId), true);
+  assert.equal(matchesUddoktapayBookingReference({ metadata: { order_id: 'different-transaction' } }, transactionId), false);
 });
 
 test('sanitizes and limits UddoktaPay error messages for checkout feedback', () => {

@@ -14,7 +14,7 @@ import Redis from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import multer from 'multer';
 import { normalizePublicApiBaseUrl } from './server/publicApiBaseUrl.js';
-import { getUddoktapayCheckoutEndpoint, getUddoktapayCheckoutHttpErrorMessage, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
+import { getUddoktapayCheckoutEndpoint, getUddoktapayCheckoutHttpErrorMessage, getUddoktapayErrorMessage, getUddoktapayPaymentUrl, matchesUddoktapayBookingReference, normalizeUddoktapayApiBaseUrl, uddoktapayApiUrl } from './server/uddoktapayApi.js';
 import {
   closeDatabase,
   connectDatabase,
@@ -3710,11 +3710,11 @@ const verifyAlternativePayment = async ({ provider, providerReference }) => {
     if (String(verified.status || '').toUpperCase() !== 'COMPLETED' || String(verified.invoice_id) !== providerReference) {
       throw new Error('UddoktaPay did not verify the expected booking payment.');
     }
-    const verifiedOrderId = String(verified.metadata?.order_id || '');
+    const verifiedOrderId = String(verified.metadata?.order_id || '').trim();
     if (!payment && verifiedOrderId) {
       payment = await getPaymentForGatewayCallback({ gateway: provider, providerReference, transactionId: verifiedOrderId });
     }
-    if (!payment || verifiedOrderId !== String(payment.transaction_id)) {
+    if (!payment || !matchesUddoktapayBookingReference(verified, payment.transaction_id)) {
       throw new Error('UddoktaPay payment does not match a Turfyslot checkout session.');
     }
     validationId = providerReference;

@@ -22,6 +22,11 @@ export const getUddoktapayPaymentUrl = (response) => {
   return paymentUrl || null;
 };
 
+export const matchesUddoktapayBookingReference = (verified, transactionId) => {
+  const orderId = verified?.metadata?.order_id;
+  return orderId == null || String(orderId).trim() === '' || String(orderId).trim() === String(transactionId);
+};
+
 export const getUddoktapayErrorMessage = (response) => {
   const message = response && typeof response.message === 'string'
     ? response.message.trim()
