@@ -61,6 +61,14 @@ if (!['mongodb', 'postgres'].includes(providerName)) {
     assert.equal(Number(created.amount), 125.5);
     assert.equal(created.turf_id, turf.id);
     assert.equal((await database.listOwnerManualIncomes({ ownerId: owner.id, from: '2026-12-28', to: '2026-12-28' })).length, 1);
+    const ownerStatement = await database.financialAnalyticsReport({
+      ownerFilterId: owner.id, turfId: turf.id, from: '2026-12-28', to: '2026-12-28', granularity: 'daily', platformReport: true,
+    });
+    assert.equal(ownerStatement.summary.manual_income, 125.5, 'admin-filtered owner P&L includes that owner’s manual income');
+    const platformStatement = await database.financialAnalyticsReport({
+      from: '2026-12-28', to: '2026-12-28', granularity: 'daily', platformReport: true,
+    });
+    assert.equal(platformStatement.summary.manual_income, 0, 'unfiltered platform P&L excludes owner manual income');
     assert.equal(await database.saveOwnerManualIncome({
       incomeId: created.id, ownerId: admin.id, actorId: admin.id,
       input: { amount: 125.5, incomeDate: '2026-12-28', category: 'rental', description: 'Unauthorized edit' },
@@ -116,11 +124,15 @@ if (!['mongodb', 'postgres'].includes(providerName)) {
     assert.deepEqual((await database.readAdminSettings()).public_support, supportSettings, 'support contacts and ordered FAQs must persist');
     for (const key of [
       'platform_fee_enabled', 'gateway_fee_enabled', 'show_fee_breakdown', 'owner_billing_switch_enabled',
-      'booking_auto_checkin_enabled', 'booking_auto_complete_enabled',
+      'booking_auto_checkin_enabled', 'booking_auto_complete_enabled', 'maintenance_mode_enabled',
     ]) {
       await database.writeAdminSetting({ key, value: false, adminId });
       assert.equal((await database.readAdminSettings())[key], false, `${key} must persist when disabled`);
+      if (key === 'maintenance_mode_enabled') assert.equal(await database.readAdminSetting(key), false, 'maintenance status uses the narrow setting read');
     }
+    await database.writeAdminSetting({ key: 'maintenance_mode_enabled', value: true, adminId });
+    assert.equal(await database.readAdminSetting('maintenance_mode_enabled'), true, 'admin can enable maintenance across both providers');
+    await database.writeAdminSetting({ key: 'maintenance_mode_enabled', value: false, adminId });
     await database.writeAdminSetting({ key: 'booking_auto_complete_enabled', value: true, adminId });
     assert.equal((await database.readAdminSettings()).booking_auto_complete_enabled, true, 'automatic completion can be enabled independently');
     await assert.rejects(

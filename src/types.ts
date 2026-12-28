@@ -344,6 +344,7 @@ export interface PlatformSettings {
   gatewayFeeRate: number;       // e.g. 2.5%
   monthlySubscriptionAmount?: number;
   bookingHoldMinutes?: number;
+  maintenanceModeEnabled?: boolean;
   autoCheckInEnabled?: boolean;
   autoCompleteEnabled?: boolean;
   ownerBillingSwitchEnabled?: boolean;

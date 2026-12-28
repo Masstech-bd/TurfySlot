@@ -2230,6 +2230,10 @@ export const readAdminSettings = async () => dbProvider === 'postgres'
   ? Object.fromEntries((await pool.query('SELECT key,value FROM platform_settings ORDER BY key')).rows.map((row) => [row.key, row.value]))
   : Object.fromEntries((await mongoDb.collection('platform_settings').find({}).toArray()).map((row) => [row.key, row.value]));
 
+export const readAdminSetting = async (key) => dbProvider === 'postgres'
+  ? (await pool.query('SELECT value FROM platform_settings WHERE key=$1', [key])).rows[0]?.value
+  : (await mongoDb.collection('platform_settings').findOne({ key }, { projection: { value: 1 } }))?.value;
+
 const encryptGatewaySecret = (secret) => {
   if (!sslcommerzEncryptionKey) throw new Error('Set SSLCOMMERZ_CONFIG_ENCRYPTION_KEY to a 32-byte base64 or 64-character hexadecimal key.');
   const iv = crypto.randomBytes(12);
@@ -3241,7 +3245,8 @@ export const financialAnalyticsReport = async ({ ownerId, ownerFilterId, turfId,
     const reportOwnerId = effectiveOwnerId || (turfId ? turfs.rows[0]?.owner_id : null);
     if (!ids.length) {
       const expenses = await listFinancialExpenses({ ownerId: reportOwnerId || null, from, to });
-      const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+      const manualIncomeOwnerId = ownerId || (platformReport ? reportOwnerId : null);
+      const manualIncomes = manualIncomeOwnerId ? await listOwnerManualIncomes({ ownerId: manualIncomeOwnerId, from, to, turfId }) : [];
       return { ...buildFinancialAnalytics({ bookings: [], expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId }), expenses, manualIncomes };
     }
     const values = [ids];
@@ -3259,7 +3264,8 @@ export const financialAnalyticsReport = async ({ ownerId, ownerFilterId, turfId,
     values)).rows;
     const expenseOwner = reportOwnerId || null;
     const expenses = await listFinancialExpenses({ ownerId: expenseOwner, from, to, turfId: expenseOwner ? turfId : undefined });
-    const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+    const manualIncomeOwnerId = ownerId || (platformReport ? reportOwnerId : null);
+    const manualIncomes = manualIncomeOwnerId ? await listOwnerManualIncomes({ ownerId: manualIncomeOwnerId, from, to, turfId }) : [];
     const report = buildFinancialAnalytics({ bookings, expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId });
     return { ...report, expenses, manualIncomes };
   }
@@ -3276,7 +3282,8 @@ export const financialAnalyticsReport = async ({ ownerId, ownerFilterId, turfId,
   const reportOwnerId = effectiveOwnerId || (turfId ? turfs[0]?.owner_id : null);
   if (!ids.length) {
     const expenses = await listFinancialExpenses({ ownerId: reportOwnerId || null, from, to });
-    const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+    const manualIncomeOwnerId = ownerId || (platformReport ? reportOwnerId : null);
+    const manualIncomes = manualIncomeOwnerId ? await listOwnerManualIncomes({ ownerId: manualIncomeOwnerId, from, to, turfId }) : [];
     return { ...buildFinancialAnalytics({ bookings: [], expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId }), expenses, manualIncomes };
   }
   const bookingQuery = {
@@ -3308,7 +3315,8 @@ export const financialAnalyticsReport = async ({ ownerId, ownerFilterId, turfId,
   });
   const expenseOwner = reportOwnerId || null;
   const expenses = await listFinancialExpenses({ ownerId: expenseOwner, from, to, turfId: expenseOwner ? turfId : undefined });
-  const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+  const manualIncomeOwnerId = ownerId || (platformReport ? reportOwnerId : null);
+  const manualIncomes = manualIncomeOwnerId ? await listOwnerManualIncomes({ ownerId: manualIncomeOwnerId, from, to, turfId }) : [];
   return { ...buildFinancialAnalytics({ bookings: reportBookings, expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId }), expenses, manualIncomes };
 };
 

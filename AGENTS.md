@@ -142,6 +142,7 @@ old one is not progress.
 - Section 90. Owner and Admin Financial Analytics
 - Section 91. Turf Owner Daily Analytics Summary
 - Section 92. Turf Owner Manual Income Records
+- Section 93. Profit and Loss Statement and Maintenance Mode
 - Section 63. Automatic Booking Completion and Owner Override
 - Section 62. Explicit Weekly Availability Required for Public Turf Listings
 
@@ -5898,3 +5899,36 @@ The application must support PostgreSQL and MongoDB as alternative database prov
 - [ ] The income-versus-expenses chart and printed/PDF report identify manual income separately; admin platform-wide reports exclude it.
 - [ ] Amounts persist exactly in both database providers and are preserved by owner JSON backup/restore.
 - [ ] Existing booking-income, payment, booking-count, expense, and wallet calculations remain unchanged.
+
+
+## 93. Profit and Loss Statement and Maintenance Mode
+
+### 93.1 Profit and Loss Statement
+
+- Add a Profit and Loss statement to the existing Financial Analytics experience for turf owners and admins. It must use the existing date-range, filtering, and print/save-as-PDF behavior.
+- The statement reuses only the existing records and report calculations from Sections 90–92; it adds no income/expense categories, accounting records, or inferred amounts.
+- An owner statement lists eligible saved booking earnings, recorded manual income, recorded operating expenses, and estimated profit (booking earnings + manual income - recorded expenses). Do not alter booking, wallet, payment, refund, or income/expense records.
+- An unfiltered admin statement lists recorded platform booking revenue (platform fees and historical commissions as defined by Section 90), recorded platform-level expenses, and estimated platform profit. Owner manual income is not platform revenue.
+- When an admin filters by owner or turf, show only the corresponding authorized report scope and label owner earnings/manual income separately from platform revenue. Owner/turf reports must not be added into the unfiltered platform totals.
+- Clearly label profit as an estimate based on recorded expenses only; do not imply that missing or unrecorded expenses are included or that the report is an audited statutory statement.
+
+### 93.2 Maintenance Mode
+
+- Add an admin-controlled “Maintenance Mode” switch in Admin Settings. It is disabled by default, persists using existing platform settings storage for PostgreSQL and MongoDB, and takes effect without a server restart.
+- When enabled, the server blocks non-admin application mutations, including public registration, new online checkout/payment initiation, player and manual bookings, cancellations, withdrawal requests, and player/owner/staff changes. Public read/browse endpoints remain available, and users may sign in, sign out, or refresh sessions so admins can still reach the Admin panel.
+- Admin operations remain available while Maintenance Mode is enabled so the admin can manage the platform and turn the mode off.
+- Already-started payment sessions and validated payment/refund provider callbacks must continue to be processed idempotently; booking hold expiry and other scheduled system jobs also continue. Do not start new chargeable checkout sessions while the mode is enabled.
+- Blocked writes return a stable maintenance-mode error response. The backend enforces the mode; frontend disabling or messaging is supplementary only.
+- Every enable/disable action is recorded in the existing admin audit log. When disabled, ordinary application behavior resumes immediately; no records are deleted or rewritten.
+
+### 93.3 Definition of Done
+
+- [ ] Owners and admins can view a P&L statement for supported date ranges using the existing analytics records and report scope.
+- [ ] Owner statements distinguish booking earnings, manual income, recorded expenses, and estimated profit; admin platform statements distinguish platform revenue from platform expenses.
+- [ ] Admin owner/turf filters remain scoped and do not add owner income to platform-wide totals.
+- [ ] P&L print/PDF content matches the visible report values and identifies profit as based on recorded expenses only.
+- [ ] Maintenance Mode is disabled by default, can be toggled by an authenticated admin, persists across reloads/provider restarts, and is audit logged.
+- [ ] With Maintenance Mode enabled, non-admin mutations and new payment initiation fail server-side while public reads and admin access remain usable.
+- [ ] Existing validated payment/refund callbacks, pending-hold expiry, and scheduled system jobs continue safely and idempotently during maintenance.
+- [ ] Disabling Maintenance Mode immediately restores regular behavior; existing records and pending booking state are not rewritten.
+- [ ] PostgreSQL and MongoDB have equivalent behavior, and existing financial reporting, manual income, plain/manual booking, payment callbacks, and refunds continue to work when Maintenance Mode is off.

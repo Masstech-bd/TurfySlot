@@ -356,7 +356,10 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
   const visibleTurfOptions = visibleTurfs;
   const ownerName = owners.find((owner) => owner.id === ownerId)?.name;
   const heading = role === 'owner' ? 'Owner Financial Analytics' : 'Platform Financial Analytics';
-  const incomeLabel = role === 'admin' && !ownerId && !turfId ? 'Platform income' : 'Owner income';
+  const isPlatformReport = role === 'admin' && !ownerId && !turfId;
+  const isOwnerReport = role === 'owner' || !isPlatformReport;
+  const incomeLabel = isPlatformReport ? 'Platform income' : 'Owner booking earnings';
+  const statementIncome = report.summary.income + (isOwnerReport ? report.summary.manual_income : 0);
 
   return <div ref={printRoot} className="analytics-print-root space-y-5">
     <div className="analytics-screen-header flex flex-col gap-3 border-b border-white/10 pb-4 lg:flex-row lg:items-end lg:justify-between">
@@ -407,16 +410,35 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
     <div className="analytics-summary-grid grid grid-cols-2 gap-3 xl:grid-cols-3">
       {[
         { label: role === 'owner' ? 'Booking income' : incomeLabel, value: report.summary.income, color: 'text-[#C8FF5E]' },
-        ...(role === 'owner' ? [{ label: 'Manual income', value: report.summary.manual_income, color: 'text-violet-300' }] : []),
+        ...(isOwnerReport ? [{ label: 'Manual income', value: report.summary.manual_income, color: 'text-violet-300' }] : []),
         { label: 'Recorded expenses', value: report.summary.expenses, color: 'text-sky-300' },
         { label: 'Net after expenses', value: report.summary.net, color: report.summary.net >= 0 ? 'text-emerald-300' : 'text-rose-300' },
-        ...(role === 'owner' ? [{ label: 'Estimated profit', value: report.summary.estimated_profit, color: report.summary.estimated_profit >= 0 ? 'text-emerald-300' : 'text-rose-300' }] : []),
+        { label: 'Estimated profit', value: report.summary.estimated_profit, color: report.summary.estimated_profit >= 0 ? 'text-emerald-300' : 'text-rose-300' },
         { label: 'Bookings in period', value: report.summary.booking_count, color: 'text-white', count: true },
       ].map((card) => <div key={card.label} className="analytics-summary-card min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-3 sm:p-4">
         <div className="analytics-summary-label text-[9px] uppercase tracking-wide text-white/45 sm:text-[10px]">{card.label}</div>
         <div className={`analytics-summary-value mt-2 truncate text-base font-black sm:text-xl ${card.color}`}>{card.count ? card.value : formatMoney(card.value)}</div>
       </div>)}
     </div>
+
+    <section aria-labelledby="profit-loss-heading" className="analytics-pnl-card rounded-2xl border border-white/10 bg-[#0A1E14] p-4 sm:p-5">
+      <div>
+        <h3 id="profit-loss-heading" className="text-sm font-bold text-white">Profit and Loss Statement</h3>
+        <p className="mt-1 text-[11px] text-white/50">{from} — {to} · Estimated profit is based only on recorded expenses.</p>
+      </div>
+      <div className="analytics-table-wrap mt-3 overflow-x-auto rounded-xl border border-white/10">
+        <table className="analytics-detail-table w-full min-w-[320px] text-left text-xs text-white/75">
+          <tbody>
+            <tr className="border-b border-white/5"><th scope="row" className="p-3 font-medium">{incomeLabel}</th><td className="p-3 text-right">{formatMoney(report.summary.income)}</td></tr>
+            {isOwnerReport && <tr className="border-b border-white/5"><th scope="row" className="p-3 font-medium">Manual income</th><td className="p-3 text-right">{formatMoney(report.summary.manual_income)}</td></tr>}
+            <tr className="border-b border-white/10 font-semibold"><th scope="row" className="p-3">Total income</th><td className="p-3 text-right">{formatMoney(statementIncome)}</td></tr>
+            <tr className="border-b border-white/10"><th scope="row" className="p-3 font-medium">Recorded operating expenses</th><td className="p-3 text-right">{formatMoney(report.summary.expenses)}</td></tr>
+            <tr className="font-black"><th scope="row" className="p-3">Estimated profit</th><td className={`p-3 text-right ${report.summary.estimated_profit >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{formatMoney(report.summary.estimated_profit)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      {role === 'admin' && isOwnerReport && <p className="mt-2 text-[10px] text-white/45">Owner earnings and manual income are shown only for this filtered report; they are not added to platform-wide revenue.</p>}
+    </section>
 
     {role === 'owner' && <section aria-labelledby="today-analytics-heading" className="space-y-3">
       <div>
@@ -438,8 +460,8 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
     </section>}
 
     <div className="analytics-chart-grid grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <ChartCard title="Income vs expenses" subtitle={role === 'owner' ? 'Booking income, manual income, and recorded expenses by period.' : 'Recorded booking income and manually entered expenses by period.'}>
-        <IncomeExpenseChart rows={report.trends} showManualIncome={role === 'owner'} />
+      <ChartCard title="Income vs expenses" subtitle={isOwnerReport ? 'Booking income, manual income, and recorded expenses by period.' : 'Recorded platform income and manually entered expenses by period.'}>
+        <IncomeExpenseChart rows={report.trends} showManualIncome={isOwnerReport} />
       </ChartCard>
       <ChartCard title="Booking trends" subtitle="Booking volume by selected date bucket; cancellation/refund bookings are included.">
         {report.trends.length ? <div className="space-y-3">

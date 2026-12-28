@@ -437,6 +437,8 @@ export const AdminPortal: React.FC = () => {
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsSaveError, setSettingsSaveError] = useState('');
+  const [maintenanceModeSaving, setMaintenanceModeSaving] = useState(false);
+  const [maintenanceModeError, setMaintenanceModeError] = useState('');
   const [featureFlagError, setFeatureFlagError] = useState('');
   const [updatingFeatureFlag, setUpdatingFeatureFlag] = useState<string | null>(null);
   const [settingsSubTab, setSettingsSubTab] = useState<'commission' | 'discovery' | 'features' | 'packages' | 'gateways' | 'email' | 'tracking' | 'backups' | 'danger'>('commission');
@@ -853,6 +855,18 @@ export const AdminPortal: React.FC = () => {
     } finally {
       setSettingsSaving(false);
     }
+  };
+
+  const toggleMaintenanceMode = async () => {
+    const enabled = settings.maintenanceModeEnabled !== true;
+    if (enabled && !window.confirm('Enable Maintenance Mode? Non-admin users will be unable to make bookings, payments, or other changes. Existing payment confirmations will continue.')) return;
+    setMaintenanceModeSaving(true);
+    setMaintenanceModeError('');
+    try {
+      await updatePlatformSettings({ maintenanceModeEnabled: enabled });
+    } catch (error) {
+      setMaintenanceModeError(error instanceof Error ? error.message : 'Unable to update Maintenance Mode.');
+    } finally { setMaintenanceModeSaving(false); }
   };
 
   const saveTrackingSettings = async () => {
@@ -2092,6 +2106,19 @@ export const AdminPortal: React.FC = () => {
                       </button>
                     </div>
                   ))}
+                  <div className="rounded-xl border border-amber-300/20 bg-amber-400/[0.04] p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-xs font-semibold text-white/90">Maintenance Mode</div>
+                        <p className="mt-1 max-w-xl text-[11px] text-white/55">Blocks non-admin changes and new payment checkouts. Public browsing, Admin access, and already-started payment confirmations remain available.</p>
+                      </div>
+                      <button type="button" aria-pressed={settings.maintenanceModeEnabled === true} disabled={maintenanceModeSaving} onClick={() => void toggleMaintenanceMode()} className={`shrink-0 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase disabled:cursor-wait disabled:opacity-50 ${settings.maintenanceModeEnabled ? 'border-amber-300/40 bg-amber-300/15 text-amber-200' : 'border-white/10 bg-white/[0.04] text-white/60'}`}>
+                        {maintenanceModeSaving ? 'Saving…' : settings.maintenanceModeEnabled ? 'Enabled' : 'Disabled'}
+                      </button>
+                    </div>
+                    {settings.maintenanceModeEnabled && <p className="mt-2 text-[10px] font-semibold text-amber-200">Maintenance is active. Only admins can make application changes.</p>}
+                    {maintenanceModeError && <p role="alert" className="mt-2 text-[11px] text-rose-300">{maintenanceModeError}</p>}
+                  </div>
                 </div>
 
                 {settingsSaved && (

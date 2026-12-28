@@ -17,7 +17,7 @@ const StaffPortal = lazy(() => import('./components/staff/StaffPortal').then((mo
 const AdminPortal = lazy(() => import('./components/admin/AdminPortal').then((module) => ({ default: module.AdminPortal })));
 
 const AppContent: React.FC = () => {
-  const { currentUser, isSessionRestoring } = useApp();
+  const { currentUser, isSessionRestoring, settings } = useApp();
   const legalPageSlug = window.location.pathname.slice(1) as LegalPageSlug;
   const isLegalPage = ['privacy-policy', 'terms-of-service', 'refund-policy'].includes(legalPageSlug);
   const isHelpCenterPage = window.location.pathname === '/help-center';
@@ -30,6 +30,11 @@ const AppContent: React.FC = () => {
     <div className="min-h-screen bg-[#07130c] text-slate-100 flex flex-col font-sans selection:bg-[#C8FF5E] selection:text-[#0A1E14]">
       {/* Global Navigation matching HTML template */}
       <Navbar />
+      {settings.maintenanceModeEnabled && currentUser.role !== 'admin' && (
+        <div role="status" className="border-b border-amber-300/20 bg-amber-400/10 px-4 py-2 text-center text-xs font-medium text-amber-100">
+          Maintenance is in progress. Browsing remains available; bookings, payments, and other changes are temporarily unavailable.
+        </div>
+      )}
 
       {/* Role-Specific Portal Content */}
       <main className="flex-1">

@@ -10,6 +10,7 @@ import webpush from 'web-push';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
+import { createMaintenanceModeMiddleware } from './maintenanceMode.js';
 import Redis from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import multer from 'multer';
@@ -89,6 +90,7 @@ import {
   createWithdrawalRequest,
   listPendingWithdrawals,
   decideWithdrawal,
+  readAdminSetting,
   readAdminSettings,
   writeAdminSetting,
   listSubscriptionOwners,
@@ -624,6 +626,10 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(200);
   next();
 });
+
+app.use(createMaintenanceModeMiddleware({
+  readEnabled: () => readAdminSetting('maintenance_mode_enabled'),
+}));
 
 app.use('/uploads', express.static(publicUploadDirectory, {
   dotfiles: 'deny',
@@ -1239,6 +1245,7 @@ const adminSettingValidators = {
   booking_hold_minutes: (value) => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 60,
   booking_auto_checkin_enabled: (value) => typeof value === 'boolean',
   booking_auto_complete_enabled: (value) => typeof value === 'boolean',
+  maintenance_mode_enabled: (value) => typeof value === 'boolean',
   monthly_subscription_amount: (value) => Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 10000000,
   owner_billing_switch_enabled: (value) => typeof value === 'boolean',
   platform_fee_enabled: (value) => typeof value === 'boolean',
@@ -1537,6 +1544,16 @@ app.get('/api/public/billing-options', async (_req, res) => {
   } catch { res.status(503).json({ success: false, message: 'Unable to load owner billing options.' }); }
 });
 
+app.get('/api/public/maintenance-status', async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: { enabled: (await readAdminSetting('maintenance_mode_enabled')) === true } });
+  } catch (error) {
+    console.error('Public maintenance status load failed:', error.message);
+    res.status(503).json({ success: false, message: 'Unable to load platform status.' });
+  }
+});
+
 app.get('/api/admin/smtp-configs', requireAuth, requireRole('admin'), async (_req, res) => {
   try { res.json({ success: true, data: (await listSmtpConfigs()).map(safeSmtpConfig) }); }
   catch (error) { console.error('SMTP configuration load failed:', error.message); res.status(500).json({ success: false, message: 'Unable to load SMTP settings.' }); }
@@ -1748,7 +1765,7 @@ app.put('/api/admin/settings/:key', requireAuth, requireRole('admin'), async (re
         return res.status(400).json({ success: false, message: 'Disable Google Ads tracking before clearing its conversion settings.' });
       }
     }
-    const booleanKeys = ['platform_fee_enabled', 'gateway_fee_enabled', 'show_fee_breakdown', 'owner_billing_switch_enabled', 'booking_auto_checkin_enabled', 'booking_auto_complete_enabled'];
+    const booleanKeys = ['platform_fee_enabled', 'gateway_fee_enabled', 'show_fee_breakdown', 'owner_billing_switch_enabled', 'booking_auto_checkin_enabled', 'booking_auto_complete_enabled', 'maintenance_mode_enabled'];
     const trackingStringKeys = ['meta_pixel_id', 'google_analytics_id', 'google_ads_conversion_id', 'google_ads_conversion_label'];
     const value = req.params.key === 'public_api_base_url'
       ? normalizePublicApiBaseUrl(req.body.value, { allowHttpLocalhost: process.env.NODE_ENV !== 'production' })

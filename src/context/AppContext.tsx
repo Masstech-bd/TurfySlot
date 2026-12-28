@@ -290,6 +290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     gatewayFeeRate: 0,
     monthlySubscriptionAmount: 0,
     bookingHoldMinutes: 10,
+    maintenanceModeEnabled: false,
     autoCheckInEnabled: false,
     autoCompleteEnabled: true,
     ownerBillingSwitchEnabled: false,
@@ -367,6 +368,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!cancelled) setIsSessionRestoring(false);
     });
     return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadMaintenanceStatus = async () => {
+      try {
+        const response = await apiFetch('/api/public/maintenance-status');
+        const result = await response.json();
+        if (!response.ok || !result?.success || typeof result.data?.enabled !== 'boolean') {
+          throw new Error(result?.message || 'Unable to load platform maintenance status.');
+        }
+        if (!cancelled) setSettings((previous) => previous.maintenanceModeEnabled === result.data.enabled
+          ? previous
+          : { ...previous, maintenanceModeEnabled: result.data.enabled });
+      } catch (error) {
+        if (!cancelled) console.error('Unable to load platform maintenance status:', error);
+      }
+    };
+    void loadMaintenanceStatus();
+    const reloadWhenVisible = () => { if (document.visibilityState === 'visible') void loadMaintenanceStatus(); };
+    const interval = window.setInterval(reloadWhenVisible, 15_000);
+    window.addEventListener('focus', reloadWhenVisible);
+    document.addEventListener('visibilitychange', reloadWhenVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', reloadWhenVisible);
+      document.removeEventListener('visibilitychange', reloadWhenVisible);
+    };
   }, []);
 
   useEffect(() => {
@@ -623,6 +653,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...previous,
           globalCommissionRate: Number(platformSettings.global_commission_rate ?? previous.globalCommissionRate),
           bookingHoldMinutes: Number(platformSettings.booking_hold_minutes ?? previous.bookingHoldMinutes ?? 10),
+          maintenanceModeEnabled: platformSettings.maintenance_mode_enabled === true,
           autoCheckInEnabled: platformSettings.booking_auto_checkin_enabled === true,
           autoCompleteEnabled: platformSettings.booking_auto_complete_enabled !== false,
           platformFeeRate: Number(platformSettings.platform_fee_rate ?? previous.platformFeeRate),
@@ -1701,6 +1732,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ['gatewayFeeRate', 'gateway_fee_rate'], ['minWithdrawalAmount', 'minimum_withdrawal_amount'],
       ['monthlySubscriptionAmount', 'monthly_subscription_amount'],
       ['bookingHoldMinutes', 'booking_hold_minutes'],
+      ['maintenanceModeEnabled', 'maintenance_mode_enabled'],
       ['autoCheckInEnabled', 'booking_auto_checkin_enabled'], ['autoCompleteEnabled', 'booking_auto_complete_enabled'],
       ['platformFeeEnabled', 'platform_fee_enabled'], ['gatewayFeeEnabled', 'gateway_fee_enabled'],
       ['showFeeBreakdown', 'show_fee_breakdown'], ['ownerBillingSwitchEnabled', 'owner_billing_switch_enabled'],
