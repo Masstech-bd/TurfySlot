@@ -110,6 +110,9 @@ import {
   listFinancialExpenses,
   saveFinancialExpense,
   deleteFinancialExpense,
+  listOwnerManualIncomes,
+  saveOwnerManualIncome,
+  deleteOwnerManualIncome,
   listOwnerCommissionSettings,
   setOwnerCommissionOverride,
   createDispute,
@@ -1801,6 +1804,7 @@ const reportDateQuery = (req) => {
 };
 const validUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
 const reportExpenseCategories = new Set(['utilities', 'maintenance', 'staff', 'supplies', 'rent', 'marketing', 'other']);
+const reportIncomeCategories = new Set(['rental', 'food_and_drink', 'equipment', 'other']);
 const normalizedExpenseBody = (body) => {
   const amount = Number(body.amount);
   const expenseDate = String(body.expenseDate || '');
@@ -1812,6 +1816,18 @@ const normalizedExpenseBody = (body) => {
   if (!description || description.length > 500) return { error: 'Description is required and must be 500 characters or fewer.' };
   if (body.turfId && !validUuid(body.turfId)) return { error: 'Choose a valid turf.' };
   return { amount, expenseDate, category, description, turfId: body.turfId || null };
+};
+const normalizedIncomeBody = (body) => {
+  const amount = Number(body.amount);
+  const incomeDate = String(body.incomeDate || '');
+  const category = String(body.category || '').trim();
+  const description = String(body.description || '').trim();
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99 || !Number.isInteger(amount * 100)) return { error: 'Enter an income amount greater than zero with up to two decimal places.' };
+  if (!incomeDate || !validReportDate(incomeDate)) return { error: 'Enter a valid income date.' };
+  if (!reportIncomeCategories.has(category)) return { error: 'Choose a valid income category.' };
+  if (!description || description.length > 500) return { error: 'Description is required and must be 500 characters or fewer.' };
+  if (body.turfId && !validUuid(body.turfId)) return { error: 'Choose a valid turf.' };
+  return { amount, incomeDate, category, description, turfId: body.turfId || null };
 };
 
 app.get('/api/admin/financial-analytics', requireAuth, requireRole('admin'), async (req, res) => {
@@ -2752,6 +2768,47 @@ app.delete('/api/owner/expenses/:expenseId', requireAuth, requireRole('turf_owne
     if (!await deleteFinancialExpense({ expenseId: req.params.expenseId, ownerId: req.user.id })) return res.status(404).json({ success: false, message: 'Expense not found.' });
     res.json({ success: true, data: { id: req.params.expenseId } });
   } catch (error) { console.error('Owner expense delete failed:', error.message); res.status(500).json({ success: false, message: 'Unable to delete your expense.' }); }
+});
+app.get('/api/owner/manual-incomes', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+  const turfId = req.query.turfId ? String(req.query.turfId) : undefined;
+  if (!validReportDate(from) || !validReportDate(to) || (from && to && from > to) || (turfId && !validUuid(turfId))) return res.status(400).json({ success: false, message: 'Choose valid income filters.' });
+  try { res.json({ success: true, data: await listOwnerManualIncomes({ ownerId: req.user.id, from: from || undefined, to: to || undefined, turfId }) }); }
+  catch (error) { console.error('Owner manual income list failed:', error.message); res.status(500).json({ success: false, message: 'Unable to load your manual income.' }); }
+});
+app.post('/api/owner/manual-incomes', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  const input = normalizedIncomeBody(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  try {
+    const data = await saveOwnerManualIncome({ ownerId: req.user.id, actorId: req.user.id, turfId: input.turfId, input });
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    const invalidTurf = /selected turf is not owned/i.test(error.message);
+    if (!invalidTurf) console.error('Owner manual income create failed:', error.message);
+    res.status(invalidTurf ? 400 : 500).json({ success: false, message: invalidTurf ? error.message : 'Unable to save your manual income.' });
+  }
+});
+app.put('/api/owner/manual-incomes/:incomeId', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  if (!validUuid(req.params.incomeId)) return res.status(400).json({ success: false, message: 'Choose a valid income record.' });
+  const input = normalizedIncomeBody(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  try {
+    const data = await saveOwnerManualIncome({ incomeId: req.params.incomeId, ownerId: req.user.id, actorId: req.user.id, turfId: input.turfId, input });
+    if (!data) return res.status(404).json({ success: false, message: 'Manual income record not found.' });
+    res.json({ success: true, data });
+  } catch (error) {
+    const invalidTurf = /selected turf is not owned/i.test(error.message);
+    if (!invalidTurf) console.error('Owner manual income update failed:', error.message);
+    res.status(invalidTurf ? 400 : 500).json({ success: false, message: invalidTurf ? error.message : 'Unable to update your manual income.' });
+  }
+});
+app.delete('/api/owner/manual-incomes/:incomeId', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {
+  if (!validUuid(req.params.incomeId)) return res.status(400).json({ success: false, message: 'Choose a valid income record.' });
+  try {
+    if (!await deleteOwnerManualIncome({ incomeId: req.params.incomeId, ownerId: req.user.id })) return res.status(404).json({ success: false, message: 'Manual income record not found.' });
+    res.json({ success: true, data: { id: req.params.incomeId } });
+  } catch (error) { console.error('Owner manual income delete failed:', error.message); res.status(500).json({ success: false, message: 'Unable to delete your manual income.' }); }
 });
 
 app.post('/api/owner/bookings/:bookingId/check-in', requireAuth, requireRole('turf_owner'), requireApprovedOwner, async (req, res) => {

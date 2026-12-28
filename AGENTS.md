@@ -141,6 +141,7 @@ old one is not progress.
 - Section 89. Admin-Managed Google Analytics and Ads Conversion Tracking
 - Section 90. Owner and Admin Financial Analytics
 - Section 91. Turf Owner Daily Analytics Summary
+- Section 92. Turf Owner Manual Income Records
 - Section 63. Automatic Booking Completion and Owner Override
 - Section 62. Explicit Weekly Availability Required for Public Turf Listings
 
@@ -5875,3 +5876,25 @@ The application must support PostgreSQL and MongoDB as alternative database prov
 - [ ] Missing recorded expenses are shown as zero; the UI identifies estimated profit as based on recorded expenses only.
 - [ ] The row is hidden from the admin analytics page and included in the owner's printed/PDF report.
 - [ ] Existing date filters, report data, owner scoping, and PostgreSQL/MongoDB behavior remain unchanged.
+
+
+## 92. Turf Owner Manual Income Records
+
+### 92.1 Scope
+
+- Turf owners can manually record non-booking income from the Financial Analytics page using amount, income date, category, description, and an optional owned turf.
+- Categories are `rental`, `food_and_drink`, `equipment`, and `other`. Amounts are positive BDT values with at most two decimal places; descriptions are plain text with a 500-character limit.
+- Owners can list, add, edit, and delete only their own income records. Optional turf associations must belong to the authenticated owner. All date filtering uses Bangladesh local calendar dates.
+- Manual income is displayed separately from booking earnings and is included in estimated profit: saved eligible owner booking earnings + recorded manual income - recorded expenses. It does not change booking counts, booking revenue, payment breakdowns, owner wallet balances, commissions, payment records, or refunds.
+- The income-versus-expenses chart and selected-period report include manual income as a distinct series/amount, without merging it into the saved booking-income figures. The owner-only daily summary includes a distinct manual-income value.
+- Records are stored with exact decimal amounts in PostgreSQL and MongoDB, and included in the existing owner JSON backup and one-time restore. They are not included in platform-wide admin financial reporting.
+
+### 92.2 Definition of Done
+
+- [ ] An approved turf owner can record, list, update, and delete non-booking income entries with the specified fields and categories.
+- [ ] Server-side validation enforces amount precision/range, valid dates, allowed categories, description length, and turf ownership.
+- [ ] Owners cannot read or modify another owner's income records; income entries remain separate from bookings and the wallet/payment ledger.
+- [ ] Selected-period and “Today at a glance” reports show manual income separately and calculate estimated profit as booking earnings plus manual income minus recorded expenses.
+- [ ] The income-versus-expenses chart and printed/PDF report identify manual income separately; admin platform-wide reports exclude it.
+- [ ] Amounts persist exactly in both database providers and are preserved by owner JSON backup/restore.
+- [ ] Existing booking-income, payment, booking-count, expense, and wallet calculations remain unchanged.

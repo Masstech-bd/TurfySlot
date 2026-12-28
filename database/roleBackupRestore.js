@@ -28,6 +28,7 @@ const dependencyOrder = [
   'turf_owner_profiles',
   'turfs',
   'report_expenses',
+  'report_incomes',
   'turf_photos',
   'turf_pricing_rules',
   'staff_assignments',
@@ -222,10 +223,13 @@ for (const [collection, field, target] of [
   ['tournament_roster_members', 'player_id', 'users'],
   ['tournament_teams', 'captain_id', 'users'],
   ['report_expenses', 'owner_id', 'users'],
+  ['report_incomes', 'owner_id', 'users'],
   ['platform_credits', 'revoked_by', 'users'],
   ['featured_listing_cancellations', 'cancelled_by', 'users'],
   ['reviews', 'moderated_by', 'users'],
   ['report_expenses', 'turf_id', 'turfs'],
+  ['report_incomes', 'turf_id', 'turfs'],
+  ['report_incomes', 'created_by', 'users'],
 ]) addReferenceRule(referenceRules, collection, field, target, true);
 
 const uniqueRules = [
@@ -263,12 +267,12 @@ export const buildRestorePlan = (backups) => {
         const row = { ...sourceRow };
         delete row._id;
         if (collection === 'users') row.password_hash = null;
-        if (collection === 'report_expenses') {
+        if (collection === 'report_expenses' || collection === 'report_incomes') {
           const amountText = typeof row.amount === 'number' && Number.isFinite(row.amount) ? String(row.amount) : row.amount;
           const amountParts = typeof amountText === 'string' ? /^(\d+)(?:\.(\d{1,2}))?$/.exec(amountText) : null;
           const amountCents = amountParts ? Number(`${amountParts[1]}${(amountParts[2] || '').padEnd(2, '0')}`) : NaN;
           if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 999999999999) {
-            throw new RestoreError('Backup contains an invalid report expense amount.');
+            throw new RestoreError(`Backup contains an invalid ${collection === 'report_incomes' ? 'report income' : 'report expense'} amount.`);
           }
           row.amount = Decimal128.fromString(amountText);
         }

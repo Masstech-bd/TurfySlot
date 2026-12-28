@@ -132,6 +132,38 @@ test('restores report expense amounts as exact MongoDB decimals', () => {
   })), /invalid report expense amount/);
 });
 
+test('restores owner manual income amounts as exact MongoDB decimals', () => {
+  const plan = buildRestorePlan(makeBackups({
+    owners: {
+      report_incomes: [{
+        id: 'income-1',
+        owner_id: 'owner-1',
+        turf_id: 'turf-1',
+        amount: '125.50',
+        income_date: '2026-11-09',
+        category: 'rental',
+        description: 'Pitch rental',
+        created_by: 'owner-1',
+      }],
+    },
+  }));
+  assert.equal(plan.get('report_incomes')[0].amount.toString(), '125.50');
+  assert.throws(() => buildRestorePlan(makeBackups({
+    owners: {
+      report_incomes: [{
+        id: 'income-invalid',
+        owner_id: 'owner-1',
+        turf_id: 'turf-1',
+        amount: '125.501',
+        income_date: '2026-11-09',
+        category: 'rental',
+        description: 'Invalid amount',
+        created_by: 'owner-1',
+      }],
+    },
+  })), /invalid report income amount/);
+});
+
 test('rejects conflicting duplicate records', () => {
   const backups = makeBackups({
     owners: {

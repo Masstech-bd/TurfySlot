@@ -71,6 +71,8 @@ const dependencyOrder = [
   'users',
   'turf_owner_profiles',
   'turfs',
+  'report_expenses',
+  'report_incomes',
   'turf_photos',
   'turf_pricing_rules',
   'staff_assignments',

@@ -2974,6 +2974,7 @@ export const ownerRevenueReport = async (ownerId, { from, to }) => {
 };
 
 const reportExpenseCategories = new Set(['utilities', 'maintenance', 'staff', 'supplies', 'rent', 'marketing', 'other']);
+const reportIncomeCategories = new Set(['rental', 'food_and_drink', 'equipment', 'other']);
 const financialRevenueStatuses = new Set(['confirmed', 'checked_in', 'completed', 'partially_refunded']);
 const financialTrendStatuses = new Set(['confirmed', 'checked_in', 'completed', 'cancelled', 'refunded', 'partially_refunded']);
 
@@ -2982,13 +2983,14 @@ const periodForDate = (date, granularity) => granularity === 'yearly'
   ? date.slice(0, 4)
   : granularity === 'monthly' ? date.slice(0, 7) : date;
 
-export const buildFinancialAnalytics = ({ bookings, expenses, granularity, platformReport }) => {
+export const buildFinancialAnalytics = ({ bookings, expenses, manualIncomes = [], granularity, platformReport }) => {
   const trends = new Map();
   const turfRevenue = new Map();
   const peakHours = new Map();
   const paymentMethods = new Map();
   let bookingCount = 0;
   let income = 0;
+  let manualIncomeTotal = 0;
   let expenseTotal = 0;
 
   for (const booking of bookings) {
@@ -2996,7 +2998,7 @@ export const buildFinancialAnalytics = ({ bookings, expenses, granularity, platf
     if (!financialTrendStatuses.has(booking.status)) continue;
     bookingCount += 1;
     const period = periodForDate(date, granularity);
-    const trend = trends.get(period) || { period, booking_count: 0, income: 0, expenses: 0 };
+    const trend = trends.get(period) || { period, booking_count: 0, income: 0, manual_income: 0, expenses: 0 };
     trend.booking_count += 1;
     const isManual = booking.booking_source !== 'online';
     const paid = isManual
@@ -3034,14 +3036,31 @@ export const buildFinancialAnalytics = ({ bookings, expenses, granularity, platf
     const date = datePart(expense.expense_date);
     const period = periodForDate(date, granularity);
     const amount = Number(expense.amount || 0);
-    const trend = trends.get(period) || { period, booking_count: 0, income: 0, expenses: 0 };
+    const trend = trends.get(period) || { period, booking_count: 0, income: 0, manual_income: 0, expenses: 0 };
     trend.expenses += amount;
     trends.set(period, trend);
     expenseTotal += amount;
   }
 
+  for (const manualIncome of manualIncomes) {
+    const date = datePart(manualIncome.income_date);
+    const period = periodForDate(date, granularity);
+    const amount = Number(manualIncome.amount || 0);
+    const trend = trends.get(period) || { period, booking_count: 0, income: 0, manual_income: 0, expenses: 0 };
+    trend.manual_income += amount;
+    trends.set(period, trend);
+    manualIncomeTotal += amount;
+  }
+
   return {
-    summary: { booking_count: bookingCount, income, expenses: expenseTotal, net: income - expenseTotal },
+    summary: {
+      booking_count: bookingCount,
+      income,
+      manual_income: manualIncomeTotal,
+      expenses: expenseTotal,
+      net: income - expenseTotal,
+      estimated_profit: income + manualIncomeTotal - expenseTotal,
+    },
     trends: [...trends.values()].sort((a, b) => a.period.localeCompare(b.period)),
     revenueByTurf: [...turfRevenue.values()].sort((a, b) => b.revenue - a.revenue),
     peakBookingHours: [...peakHours.entries()].map(([hour, count]) => ({ hour, booking_count: count })).sort((a, b) => a.hour.localeCompare(b.hour)),
@@ -3061,6 +3080,82 @@ export const normalizeReportExpenseInput = ({ amount, expenseDate, category, des
   if (!reportExpenseCategories.has(trimmedCategory)) throw new Error('Choose a valid expense category.');
   if (!trimmedDescription || trimmedDescription.length > 500) throw new Error('Expense description is required and must be 500 characters or fewer.');
   return { amount: numericAmount, expense_date: expenseDate, category: trimmedCategory, description: trimmedDescription };
+};
+
+export const normalizeReportIncomeInput = ({ amount, incomeDate, category, description }) => {
+  const amountText = String(amount ?? '').trim();
+  const amountParts = /^(\d+)(?:\.(\d{1,2}))?$/.exec(amountText);
+  const amountCents = amountParts ? Number(`${amountParts[1]}${(amountParts[2] || '').padEnd(2, '0')}`) : NaN;
+  const numericAmount = amountCents / 100;
+  const trimmedCategory = String(category || '').trim();
+  const trimmedDescription = String(description || '').trim();
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 999999999999) throw new Error('Income amount must be greater than zero, use up to two decimal places, and be within the supported limit.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(incomeDate || '')) || Number.isNaN(new Date(`${incomeDate}T00:00:00Z`).getTime()) || new Date(`${incomeDate}T00:00:00Z`).toISOString().slice(0, 10) !== incomeDate) throw new Error('Enter a valid income date.');
+  if (!reportIncomeCategories.has(trimmedCategory)) throw new Error('Choose a valid income category.');
+  if (!trimmedDescription || trimmedDescription.length > 500) throw new Error('Income description is required and must be 500 characters or fewer.');
+  return { amount: numericAmount, income_date: incomeDate, category: trimmedCategory, description: trimmedDescription };
+};
+
+export const listOwnerManualIncomes = async ({ ownerId, from, to, turfId }) => {
+  const clauses = ['owner_id=$1'];
+  const params = [ownerId];
+  if (from) { params.push(from); clauses.push(`income_date >= $${params.length}::date`); }
+  if (to) { params.push(to); clauses.push(`income_date <= $${params.length}::date`); }
+  if (turfId) { params.push(turfId); clauses.push(`turf_id=$${params.length}`); }
+  if (dbProvider === 'postgres') {
+    return (await pool.query(`SELECT id,owner_id,turf_id,amount,income_date::text AS income_date,category,description,created_by,created_at,updated_at
+      FROM report_incomes WHERE ${clauses.join(' AND ')} ORDER BY income_date DESC,created_at DESC`, params)).rows;
+  }
+  const filter = { owner_id: ownerId };
+  if (from || to) filter.income_date = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
+  if (turfId) filter.turf_id = turfId;
+  const incomes = await mongoDb.collection('report_incomes').find(filter).sort({ income_date: -1, created_at: -1 }).toArray();
+  return incomes.map((item) => ({ ...item, amount: Number(item.amount) }));
+};
+
+export const saveOwnerManualIncome = async ({ incomeId, ownerId, turfId, actorId, input }) => {
+  const normalized = normalizeReportIncomeInput(input);
+  if (turfId) {
+    const owned = dbProvider === 'postgres'
+      ? (await pool.query('SELECT 1 FROM turfs WHERE id=$1 AND owner_id=$2', [turfId, ownerId])).rowCount > 0
+      : Boolean(await mongoDb.collection('turfs').findOne({ id: turfId, owner_id: ownerId }, { projection: { id: 1 } }));
+    if (!owned) throw new Error('The selected turf is not owned by this account.');
+  }
+  const now = new Date().toISOString();
+  if (dbProvider === 'postgres') {
+    const values = [ownerId, turfId || null, normalized.amount, normalized.income_date, normalized.category, normalized.description, actorId];
+    if (incomeId) {
+      const updated = await pool.query(`UPDATE report_incomes SET turf_id=$2,amount=$3,income_date=$4::date,category=$5,description=$6,updated_at=NOW()
+        WHERE id=$1 AND owner_id=$7 RETURNING id,owner_id,turf_id,amount,income_date::text AS income_date,category,description,created_by,created_at,updated_at`,
+      [incomeId, values[1], values[2], values[3], values[4], values[5], ownerId]);
+      return updated.rows[0] || null;
+    }
+    const inserted = await pool.query(`INSERT INTO report_incomes (owner_id,turf_id,amount,income_date,category,description,created_by)
+      VALUES ($1,$2,$3,$4::date,$5,$6,$7)
+      RETURNING id,owner_id,turf_id,amount,income_date::text AS income_date,category,description,created_by,created_at,updated_at`, values);
+    return inserted.rows[0];
+  }
+  const mongoAmount = Decimal128.fromString(normalized.amount.toFixed(2));
+  if (incomeId) {
+    const updated = await mongoDb.collection('report_incomes').findOneAndUpdate(
+      { id: incomeId, owner_id: ownerId },
+      { $set: { turf_id: turfId || null, ...normalized, amount: mongoAmount, updated_at: now } },
+      { returnDocument: 'after' },
+    );
+    const income = updated?.value || updated || null;
+    return income ? { ...income, amount: Number(income.amount) } : null;
+  }
+  const income = { id: crypto.randomUUID(), owner_id: ownerId, turf_id: turfId || null, ...normalized, amount: mongoAmount, created_by: actorId, created_at: now, updated_at: now };
+  await mongoDb.collection('report_incomes').insertOne(income);
+  return { ...income, amount: normalized.amount };
+};
+
+export const deleteOwnerManualIncome = async ({ incomeId, ownerId }) => {
+  if (dbProvider === 'postgres') {
+    const result = await pool.query('DELETE FROM report_incomes WHERE id=$1 AND owner_id=$2 RETURNING id', [incomeId, ownerId]);
+    return result.rowCount > 0;
+  }
+  return (await mongoDb.collection('report_incomes').deleteOne({ id: incomeId, owner_id: ownerId })).deletedCount > 0;
 };
 
 export const listFinancialExpenses = async ({ ownerId, from, to, turfId }) => {
@@ -3138,12 +3233,16 @@ export const financialAnalyticsReport = async ({ ownerId, ownerFilterId, turfId,
     if (effectiveOwnerId) { turfParams.push(effectiveOwnerId); turfConditions.push(`owner_id=$${turfParams.length}`); }
     if (turfId) { turfParams.push(turfId); turfConditions.push(`id=$${turfParams.length}`); }
     const turfs = await pool.query(`SELECT id,owner_id,name FROM turfs ${turfConditions.length ? `WHERE ${turfConditions.join(' AND ')}` : ''}`, turfParams);
-    if (turfId && !turfs.rowCount) return { summary: { booking_count: 0, income: 0, expenses: 0, net: 0 }, trends: [], revenueByTurf: [], peakBookingHours: [], paymentMethods: [] };
+    if (turfId && !turfs.rowCount) {
+      const empty = buildFinancialAnalytics({ bookings: [], expenses: [], granularity, platformReport });
+      return { ...empty, expenses: [], manualIncomes: [] };
+    }
     const ids = turfs.rows.map((row) => row.id);
     const reportOwnerId = effectiveOwnerId || (turfId ? turfs.rows[0]?.owner_id : null);
     if (!ids.length) {
       const expenses = await listFinancialExpenses({ ownerId: reportOwnerId || null, from, to });
-      return { ...buildFinancialAnalytics({ bookings: [], expenses, granularity, platformReport: platformReport && !reportOwnerId }), expenses };
+      const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+      return { ...buildFinancialAnalytics({ bookings: [], expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId }), expenses, manualIncomes };
     }
     const values = [ids];
     const filters = [`b.turf_id=ANY($1::uuid[])`];
@@ -3160,20 +3259,25 @@ export const financialAnalyticsReport = async ({ ownerId, ownerFilterId, turfId,
     values)).rows;
     const expenseOwner = reportOwnerId || null;
     const expenses = await listFinancialExpenses({ ownerId: expenseOwner, from, to, turfId: expenseOwner ? turfId : undefined });
-    const report = buildFinancialAnalytics({ bookings, expenses, granularity, platformReport: platformReport && !reportOwnerId });
-    return { ...report, expenses };
+    const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+    const report = buildFinancialAnalytics({ bookings, expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId });
+    return { ...report, expenses, manualIncomes };
   }
 
   const turfQuery = {};
   if (effectiveOwnerId) turfQuery.owner_id = effectiveOwnerId;
   if (turfId) turfQuery.id = turfId;
   const turfs = await mongoDb.collection('turfs').find(turfQuery, { projection: { id: 1, owner_id: 1, name: 1 } }).toArray();
-  if (turfId && !turfs.length) return { summary: { booking_count: 0, income: 0, expenses: 0, net: 0 }, trends: [], revenueByTurf: [], peakBookingHours: [], paymentMethods: [], expenses: [] };
+  if (turfId && !turfs.length) {
+    const empty = buildFinancialAnalytics({ bookings: [], expenses: [], granularity, platformReport });
+    return { ...empty, expenses: [], manualIncomes: [] };
+  }
   const ids = turfs.map((turf) => turf.id);
   const reportOwnerId = effectiveOwnerId || (turfId ? turfs[0]?.owner_id : null);
   if (!ids.length) {
     const expenses = await listFinancialExpenses({ ownerId: reportOwnerId || null, from, to });
-    return { ...buildFinancialAnalytics({ bookings: [], expenses, granularity, platformReport: platformReport && !reportOwnerId }), expenses };
+    const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+    return { ...buildFinancialAnalytics({ bookings: [], expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId }), expenses, manualIncomes };
   }
   const bookingQuery = {
     turf_id: { $in: ids },
@@ -3204,7 +3308,8 @@ export const financialAnalyticsReport = async ({ ownerId, ownerFilterId, turfId,
   });
   const expenseOwner = reportOwnerId || null;
   const expenses = await listFinancialExpenses({ ownerId: expenseOwner, from, to, turfId: expenseOwner ? turfId : undefined });
-  return { ...buildFinancialAnalytics({ bookings: reportBookings, expenses, granularity, platformReport: platformReport && !reportOwnerId }), expenses };
+  const manualIncomes = ownerId ? await listOwnerManualIncomes({ ownerId, from, to, turfId }) : [];
+  return { ...buildFinancialAnalytics({ bookings: reportBookings, expenses, manualIncomes, granularity, platformReport: platformReport && !reportOwnerId }), expenses, manualIncomes };
 };
 
 export const listOwnerCommissionSettings = async () => dbProvider === 'postgres'
@@ -5001,6 +5106,8 @@ const ensureMongoIndexes = async () => {
     mongoDb.collection('audit_logs').createIndex({ entity_type: 1, entity_id: 1, created_at: -1 }),
     mongoDb.collection('report_expenses').createIndex({ owner_id: 1, expense_date: -1 }),
     mongoDb.collection('report_expenses').createIndex({ turf_id: 1, expense_date: -1 }),
+    mongoDb.collection('report_incomes').createIndex({ owner_id: 1, income_date: -1 }),
+    mongoDb.collection('report_incomes').createIndex({ turf_id: 1, income_date: -1 }),
     mongoDb.collection('schema_migrations').createIndex({ version: 1 }, { unique: true }),
   ]);
   await mongoDb.collection('schema_migrations').updateOne({ version: 1 }, { $setOnInsert: { name: '001_initial_schema', applied_at: new Date().toISOString() } }, { upsert: true });
@@ -5010,6 +5117,7 @@ const ensureMongoIndexes = async () => {
   await mongoDb.collection('schema_migrations').updateOne({ version: 14 }, { $setOnInsert: { name: '014_turf_removal_requests', applied_at: new Date().toISOString() } }, { upsert: true });
   await mongoDb.collection('schema_migrations').updateOne({ version: 15 }, { $setOnInsert: { name: '015_turf_correction_requests', applied_at: new Date().toISOString() } }, { upsert: true });
   await mongoDb.collection('schema_migrations').updateOne({ version: 16 }, { $setOnInsert: { name: '016_financial_analytics', applied_at: new Date().toISOString() } }, { upsert: true });
+  await mongoDb.collection('schema_migrations').updateOne({ version: 19 }, { $setOnInsert: { name: '019_owner_manual_income', applied_at: new Date().toISOString() } }, { upsert: true });
   const defaultPolicy = await mongoDb.collection('cancellation_policies').findOne({ is_default: true });
   if (!defaultPolicy) {
     const policyId = crypto.randomUUID();
@@ -5030,7 +5138,7 @@ const backupTables = new Set([
   'disputes', 'audit_logs', 'turf_removal_requests', 'turf_cancellation_policies', 'owner_cancellation_policies',
   'featured_listings', 'platform_credits', 'platform_credit_usages', 'featured_listing_cancellations',
   'owner_subscription_payments', 'tournaments', 'tournament_teams', 'tournament_matches', 'tournament_roster_members',
-  'open_matches', 'match_participants', 'cancellation_policy_audit_logs', 'booking_status_history', 'report_expenses',
+  'open_matches', 'match_participants', 'cancellation_policy_audit_logs', 'booking_status_history', 'report_expenses', 'report_incomes',
 ]);
 
 const sanitizeBackupValue = (value) => {
@@ -5120,6 +5228,7 @@ export const createAdminJsonBackup = async (category) => {
     const turfs = await add('turfs', 'turfs', 'owner_id', userIds);
     const turfIds = turfs.map((turf) => turf.id);
     await add('report_expenses', 'report_expenses', 'owner_id', userIds);
+    await add('report_incomes', 'report_incomes', 'owner_id', userIds);
     const assignments = await add('staff_assignments', 'staff_assignments', 'turf_id', turfIds);
     const staffIds = [...new Set(assignments.map((assignment) => assignment.staff_user_id))];
     const staffUsers = await add('staff_users', 'users', 'id', staffIds);

@@ -27,6 +27,55 @@ if (!['mongodb', 'postgres'].includes(providerName)) {
   const database = await import('../database/provider.js');
   test.after(async () => database.closeDatabase());
 
+  test(`${providerName} persists owner manual income separately from bookings`, { timeout: 30_000 }, async () => {
+    await database.connectDatabase();
+    const suffix = crypto.randomUUID();
+    const admin = await database.createAdminAccount({
+      name: 'Manual Income Integration Admin',
+      email: `manual-income-admin-${suffix}@example.invalid`,
+      passwordHash: 'test-only-not-a-login-hash',
+    });
+    const owner = await database.createOwnerAccount({
+      name: 'Manual Income Integration Owner',
+      email: `manual-income-owner-${suffix}@example.invalid`,
+      phone: `+880${suffix.replace(/-/g, '').slice(0, 10)}`,
+      passwordHash: 'test-only-not-a-login-hash',
+      businessName: 'Manual Income Test Business',
+      tradeLicenseNumber: `TEST-${suffix}`,
+      businessDocuments: [{ document_type: 'trade_license', file_name: 'test.pdf', mime_type: 'application/pdf', storage_key: `${suffix}.pdf` }],
+      payoutMethod: 'bkash',
+      payoutDetails: { accountNumber: `01${suffix.replace(/-/g, '').slice(0, 10)}` },
+      billingModel: 'commission',
+    });
+    await database.reviewOwnerAccount({ ownerId: owner.id, adminId: admin.id, approve: true });
+    const turf = await database.createTurf(owner.id, {
+      name: 'Manual Income Test Turf', address: 'Test address', area: 'Test area', city: 'Test city',
+      latitude: 23.7, longitude: 90.4, sportTypes: ['football'], amenities: [], basePricePerHour: 1000,
+      operatingHours: { days: { monday: { slots: [{ startTime: '10:00', endTime: '11:00' }] } } },
+      photos: [], pricingRules: [],
+    });
+    const created = await database.saveOwnerManualIncome({
+      ownerId: owner.id, actorId: owner.id, turfId: turf.id,
+      input: { amount: '125.50', incomeDate: '2026-12-28', category: 'rental', description: 'Pitch rental' },
+    });
+    assert.equal(Number(created.amount), 125.5);
+    assert.equal(created.turf_id, turf.id);
+    assert.equal((await database.listOwnerManualIncomes({ ownerId: owner.id, from: '2026-12-28', to: '2026-12-28' })).length, 1);
+    assert.equal(await database.saveOwnerManualIncome({
+      incomeId: created.id, ownerId: admin.id, actorId: admin.id,
+      input: { amount: 125.5, incomeDate: '2026-12-28', category: 'rental', description: 'Unauthorized edit' },
+    }), null, 'a different account cannot update the owner income record');
+    const updated = await database.saveOwnerManualIncome({
+      incomeId: created.id, ownerId: owner.id, actorId: owner.id, turfId: null,
+      input: { amount: '200.25', incomeDate: '2026-12-29', category: 'equipment', description: 'Equipment rental' },
+    });
+    assert.equal(Number(updated.amount), 200.25);
+    assert.equal(updated.turf_id, null);
+    assert.equal(await database.deleteOwnerManualIncome({ incomeId: created.id, ownerId: admin.id }), false);
+    assert.equal(await database.deleteOwnerManualIncome({ incomeId: created.id, ownerId: owner.id }), true);
+    assert.equal((await database.listOwnerManualIncomes({ ownerId: owner.id })).length, 0);
+  });
+
   test(`${providerName} persists feature flags and audit changes`, { timeout: 30_000 }, async () => {
     await database.connectDatabase();
     const initial = await database.listFeatureFlags();

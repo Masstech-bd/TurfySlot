@@ -13,14 +13,23 @@ type Expense = {
   description: string;
   turf_id?: string | null;
 };
-type Trend = { period: string; booking_count: number; income: number; expenses: number };
+type ManualIncome = {
+  id: string;
+  amount: number;
+  income_date: string;
+  category: string;
+  description: string;
+  turf_id?: string | null;
+};
+type Trend = { period: string; booking_count: number; income: number; manual_income: number; expenses: number };
 type AnalyticsReport = {
-  summary: { booking_count: number; income: number; expenses: number; net: number };
+  summary: { booking_count: number; income: number; manual_income: number; expenses: number; net: number; estimated_profit: number };
   trends: Trend[];
   revenueByTurf: Array<{ turf_id: string; turf_name: string; booking_count: number; revenue: number }>;
   peakBookingHours: Array<{ hour: string; booking_count: number }>;
   paymentMethods: Array<{ method: string; booking_count: number; amount: number }>;
   expenses: Expense[];
+  manualIncomes: ManualIncome[];
 };
 type Props = {
   role: 'owner' | 'admin';
@@ -29,9 +38,10 @@ type Props = {
 };
 
 const categories = ['utilities', 'maintenance', 'staff', 'supplies', 'rent', 'marketing', 'other'];
+const incomeCategories = ['rental', 'food_and_drink', 'equipment', 'other'];
 const emptyReport: AnalyticsReport = {
-  summary: { booking_count: 0, income: 0, expenses: 0, net: 0 },
-  trends: [], revenueByTurf: [], peakBookingHours: [], paymentMethods: [], expenses: [],
+  summary: { booking_count: 0, income: 0, manual_income: 0, expenses: 0, net: 0, estimated_profit: 0 },
+  trends: [], revenueByTurf: [], peakBookingHours: [], paymentMethods: [], expenses: [], manualIncomes: [],
 };
 const formatMoney = (value: number) => `৳${Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 })}`;
 const monthStart = (date: string) => `${date.slice(0, 7)}-01`;
@@ -53,36 +63,39 @@ const ChartCard: React.FC<{ title: string; subtitle?: string; children: React.Re
   </section>
 );
 
-const IncomeExpenseChart: React.FC<{ rows: Trend[] }> = ({ rows }) => {
+const IncomeExpenseChart: React.FC<{ rows: Trend[]; showManualIncome: boolean }> = ({ rows, showManualIncome }) => {
   if (!rows.length) return <p className="py-12 text-center text-xs text-white/45">No report data for this period.</p>;
   const width = 620;
   const height = 220;
   const padX = 34;
   const padY = 18;
-  const maximum = Math.max(1, ...rows.flatMap((row) => [row.income, row.expenses]));
+  const maximum = Math.max(1, ...rows.flatMap((row) => showManualIncome ? [row.income, row.manual_income, row.expenses] : [row.income, row.expenses]));
   const x = (index: number) => padX + (rows.length === 1 ? (width - padX * 2) / 2 : index * (width - padX * 2) / (rows.length - 1));
   const y = (value: number) => height - padY - (value / maximum) * (height - padY * 2);
-  const path = (key: 'income' | 'expenses') => rows.map((row, index) => `${index ? 'L' : 'M'} ${x(index)} ${y(row[key])}`).join(' ');
+  const path = (key: 'income' | 'manual_income' | 'expenses') => rows.map((row, index) => `${index ? 'L' : 'M'} ${x(index)} ${y(row[key])}`).join(' ');
   const labelIndexes = new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1]);
   return <div>
     <div className="mb-3 flex flex-wrap gap-4 text-[10px] text-white/70">
-      <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#C8FF5E]" />Income</span>
+      <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#C8FF5E]" />Booking income</span>
+      {showManualIncome && <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-violet-400" />Manual income</span>}
       <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-sky-400" />Expenses</span>
     </div>
     <svg role="img" aria-label="Income and expenses over time" viewBox={`0 0 ${width} ${height + 28}`} className="analytics-chart-svg h-48 w-full overflow-visible">
       {[0, 0.5, 1].map((fraction) => <line key={fraction} x1={padX} x2={width - padX} y1={padY + fraction * (height - padY * 2)} y2={padY + fraction * (height - padY * 2)} stroke="rgba(255,255,255,.1)" />)}
       <path d={path('income')} fill="none" stroke="#C8FF5E" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+      {showManualIncome && <path d={path('manual_income')} fill="none" stroke="#c084fc" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />}
       <path d={path('expenses')} fill="none" stroke="#38bdf8" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
       {rows.map((row, index) => <g key={row.period}>
         <circle cx={x(index)} cy={y(row.income)} r="3.5" fill="#C8FF5E" />
+        {showManualIncome && <circle cx={x(index)} cy={y(row.manual_income)} r="3.5" fill="#c084fc" />}
         <circle cx={x(index)} cy={y(row.expenses)} r="3.5" fill="#38bdf8" />
         {labelIndexes.has(index) && <text x={x(index)} y={height + 17} textAnchor="middle" fill="#aab7ae" fontSize="10">{shortPeriod(row.period)}</text>}
       </g>)}
     </svg>
     <div className="analytics-table-wrap mt-2 overflow-x-auto">
       <table className="analytics-detail-table w-full min-w-[400px] text-left text-[11px] text-white/70">
-        <thead><tr className="border-b border-white/10 text-white/45"><th className="py-2">Period</th><th>Income</th><th>Expenses</th><th>Bookings</th></tr></thead>
-        <tbody>{rows.map((row) => <tr key={row.period} className="border-b border-white/5"><td className="py-2">{row.period}</td><td>{formatMoney(row.income)}</td><td>{formatMoney(row.expenses)}</td><td>{row.booking_count}</td></tr>)}</tbody>
+        <thead><tr className="border-b border-white/10 text-white/45"><th className="py-2">Period</th><th>Booking income</th>{showManualIncome && <th>Manual income</th>}<th>Expenses</th><th>Bookings</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.period} className="border-b border-white/5"><td className="py-2">{row.period}</td><td>{formatMoney(row.income)}</td>{showManualIncome && <td>{formatMoney(row.manual_income)}</td>}<td>{formatMoney(row.expenses)}</td><td>{row.booking_count}</td></tr>)}</tbody>
       </table>
     </div>
   </div>;
@@ -137,6 +150,8 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
   const [saving, setSaving] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState('');
   const [expenseForm, setExpenseForm] = useState({ amount: '', expenseDate: today, category: 'other', description: '', turfId: '' });
+  const [editingIncomeId, setEditingIncomeId] = useState('');
+  const [incomeForm, setIncomeForm] = useState({ amount: '', incomeDate: today, category: 'rental', description: '', turfId: '' });
   const printRoot = useRef<HTMLDivElement>(null);
   const isPlatformExpenseScope = role === 'admin' && !ownerId && !turfId;
   const visibleTurfs = useMemo(() => turfs.filter((turf) => role === 'owner' || !ownerId || turf.ownerId === ownerId), [turfs, role, ownerId]);
@@ -164,7 +179,13 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
       const todayResult = todayResponse === response ? result : await todayResponse.json();
       if (!response.ok || !result?.success || !result?.data) throw new Error(result?.message || 'Unable to load analytics.');
       if (!todayResponse.ok || !todayResult?.success || !todayResult?.data) throw new Error(todayResult?.message || 'Unable to load today’s analytics.');
-      setReport({ ...emptyReport, ...result.data, expenses: Array.isArray(result.data.expenses) ? result.data.expenses : [] });
+      setReport({
+        ...emptyReport,
+        ...result.data,
+        summary: { ...emptyReport.summary, ...result.data.summary },
+        expenses: Array.isArray(result.data.expenses) ? result.data.expenses : [],
+        manualIncomes: Array.isArray(result.data.manualIncomes) ? result.data.manualIncomes : [],
+      });
       setTodaySummary(todayResult.data.summary || emptyReport.summary);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load analytics.');
@@ -207,6 +228,43 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
     setEditingExpenseId(expense.id);
     setExpenseForm({ amount: String(expense.amount), expenseDate: expense.expense_date, category: expense.category, description: expense.description, turfId: expense.turf_id || '' });
   };
+  const resetIncome = () => {
+    setEditingIncomeId('');
+    setIncomeForm({ amount: '', incomeDate: getBDDateString(), category: 'rental', description: '', turfId: '' });
+  };
+  const saveIncome = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      const response = await apiFetch(`/api/owner/manual-incomes${editingIncomeId ? `/${encodeURIComponent(editingIncomeId)}` : ''}`, {
+        method: editingIncomeId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: Number(incomeForm.amount), incomeDate: incomeForm.incomeDate, category: incomeForm.category,
+          description: incomeForm.description, turfId: incomeForm.turfId || null,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result?.success) throw new Error(result?.message || 'Unable to save manual income.');
+      resetIncome();
+      await refresh();
+    } catch (saveError) { setError(saveError instanceof Error ? saveError.message : 'Unable to save manual income.'); }
+    finally { setSaving(false); }
+  };
+  const deleteIncome = async (incomeId: string) => {
+    if (!window.confirm('Delete this manual income record?')) return;
+    try {
+      const response = await apiFetch(`/api/owner/manual-incomes/${encodeURIComponent(incomeId)}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok || !result?.success) throw new Error(result?.message || 'Unable to delete manual income.');
+      await refresh();
+    } catch (deleteError) { setError(deleteError instanceof Error ? deleteError.message : 'Unable to delete manual income.'); }
+  };
+  const beginEditIncome = (income: ManualIncome) => {
+    setEditingIncomeId(income.id);
+    setIncomeForm({ amount: String(income.amount), incomeDate: income.income_date, category: income.category, description: income.description, turfId: income.turf_id || '' });
+  };
   const printReport = () => {
     const markup = printRoot.current?.innerHTML;
     if (!markup) return;
@@ -244,14 +302,14 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
       .meta-value{color:#25382b;font-size:10px;font-weight:700}
       .analytics-print-root{display:flex;flex-direction:column;gap:12px}
       .analytics-screen-header,.analytics-print-root .no-print{display:none!important}
-      .analytics-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+      .analytics-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
       .analytics-summary-card{min-width:0;padding:13px 15px;border:1px solid #e0e7e0;border-top:3px solid #759b42;border-radius:11px;background:#fff}
       .analytics-summary-label{color:#748177;font-size:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
       .analytics-summary-value{margin-top:5px;color:#1c3928;font-size:20px;font-weight:800;letter-spacing:-.03em}
       .analytics-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
       .analytics-print-root section{min-width:0;margin:0;padding:14px;border:1px solid #e0e7e0;border-radius:12px;background:#fff!important;break-inside:avoid}
-      .analytics-chart-card h3,.analytics-expenses-card h3{margin:0;color:#1b3525;font-size:12px;font-weight:800}
-      .analytics-chart-card p,.analytics-expenses-card p{margin:4px 0 0;color:#718078;font-size:9px}
+      .analytics-chart-card h3,.analytics-expenses-card h3,.analytics-income-card h3{margin:0;color:#1b3525;font-size:12px;font-weight:800}
+      .analytics-chart-card p,.analytics-expenses-card p,.analytics-income-card p{margin:4px 0 0;color:#718078;font-size:9px}
       .analytics-chart-card>div{margin-top:10px}
       .analytics-chart-svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
       .analytics-chart-svg text{fill:#69786f!important;font-family:Arial,sans-serif}
@@ -346,11 +404,13 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
     {error && <div role="alert" className="no-print rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-sm text-rose-200">{error}</div>}
     {loading && <div role="status" className="no-print text-xs text-white/55">Loading analytics…</div>}
 
-    <div className="analytics-summary-grid grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div className="analytics-summary-grid grid grid-cols-2 gap-3 xl:grid-cols-3">
       {[
-        { label: incomeLabel, value: report.summary.income, color: 'text-[#C8FF5E]' },
+        { label: role === 'owner' ? 'Booking income' : incomeLabel, value: report.summary.income, color: 'text-[#C8FF5E]' },
+        ...(role === 'owner' ? [{ label: 'Manual income', value: report.summary.manual_income, color: 'text-violet-300' }] : []),
         { label: 'Recorded expenses', value: report.summary.expenses, color: 'text-sky-300' },
         { label: 'Net after expenses', value: report.summary.net, color: report.summary.net >= 0 ? 'text-emerald-300' : 'text-rose-300' },
+        ...(role === 'owner' ? [{ label: 'Estimated profit', value: report.summary.estimated_profit, color: report.summary.estimated_profit >= 0 ? 'text-emerald-300' : 'text-rose-300' }] : []),
         { label: 'Bookings in period', value: report.summary.booking_count, color: 'text-white', count: true },
       ].map((card) => <div key={card.label} className="analytics-summary-card min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-3 sm:p-4">
         <div className="analytics-summary-label text-[9px] uppercase tracking-wide text-white/45 sm:text-[10px]">{card.label}</div>
@@ -363,12 +423,13 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
         <h3 id="today-analytics-heading" className="text-sm font-bold text-white">Today at a glance</h3>
         <p className="mt-1 text-[11px] text-white/50">{today} · Estimated profit uses recorded expenses only.</p>
       </div>
-      <div className="analytics-summary-grid grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="analytics-summary-grid grid grid-cols-2 gap-3 xl:grid-cols-5">
         {[
           { label: 'Bookings today', value: todaySummary.booking_count, color: 'text-white', count: true },
           { label: 'Owner earnings today', value: todaySummary.income, color: 'text-[#C8FF5E]' },
+          { label: 'Manual income today', value: todaySummary.manual_income, color: 'text-violet-300' },
           { label: 'Recorded expenses today', value: todaySummary.expenses, color: 'text-sky-300' },
-          { label: 'Estimated profit today', value: todaySummary.net, color: todaySummary.net >= 0 ? 'text-emerald-300' : 'text-rose-300' },
+          { label: 'Estimated profit today', value: todaySummary.estimated_profit, color: todaySummary.estimated_profit >= 0 ? 'text-emerald-300' : 'text-rose-300' },
         ].map((card) => <div key={card.label} className="analytics-summary-card min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-3 sm:p-4">
           <div className="analytics-summary-label text-[9px] uppercase tracking-wide text-white/45 sm:text-[10px]">{card.label}</div>
           <div className={`analytics-summary-value mt-2 truncate text-base font-black sm:text-xl ${card.color}`}>{card.count ? card.value : formatMoney(card.value)}</div>
@@ -377,8 +438,8 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
     </section>}
 
     <div className="analytics-chart-grid grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <ChartCard title="Income vs expenses" subtitle="Recorded booking income and manually entered expenses by period.">
-        <IncomeExpenseChart rows={report.trends} />
+      <ChartCard title="Income vs expenses" subtitle={role === 'owner' ? 'Booking income, manual income, and recorded expenses by period.' : 'Recorded booking income and manually entered expenses by period.'}>
+        <IncomeExpenseChart rows={report.trends} showManualIncome={role === 'owner'} />
       </ChartCard>
       <ChartCard title="Booking trends" subtitle="Booking volume by selected date bucket; cancellation/refund bookings are included.">
         {report.trends.length ? <div className="space-y-3">
@@ -402,6 +463,29 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
         <PaymentBreakdown rows={report.paymentMethods} />
       </ChartCard>
     </div>
+
+    {role === 'owner' && <section className="analytics-income-card rounded-2xl border border-white/10 bg-[#0A1E14] p-4 sm:p-5">
+      <div>
+        <h3 className="text-sm font-bold text-white">Manual income</h3>
+        <p className="mt-1 text-[11px] text-white/50">Record non-booking income. These entries are separate from booking earnings and do not affect your wallet.</p>
+      </div>
+      <form onSubmit={saveIncome} className="no-print mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
+        <input required type="number" min="0.01" step="0.01" value={incomeForm.amount} onChange={(event) => setIncomeForm({ ...incomeForm, amount: event.target.value })} placeholder="Amount (৳)" aria-label="Manual income amount" className="rounded-xl border border-white/10 bg-[#07130c] px-3 py-2 text-sm text-white" />
+        <input required type="date" value={incomeForm.incomeDate} onChange={(event) => setIncomeForm({ ...incomeForm, incomeDate: event.target.value })} aria-label="Manual income date" className="rounded-xl border border-white/10 bg-[#07130c] px-3 py-2 text-sm text-white" />
+        <select value={incomeForm.category} onChange={(event) => setIncomeForm({ ...incomeForm, category: event.target.value })} aria-label="Manual income category" className="rounded-xl border border-white/10 bg-[#07130c] px-3 py-2 text-sm capitalize text-white">{incomeCategories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' & ')}</option>)}</select>
+        <select value={incomeForm.turfId} onChange={(event) => setIncomeForm({ ...incomeForm, turfId: event.target.value })} aria-label="Manual income turf" className="rounded-xl border border-white/10 bg-[#07130c] px-3 py-2 text-sm text-white"><option value="">Business-wide</option>{turfs.map((turf) => <option key={turf.id} value={turf.id}>{turf.name}</option>)}</select>
+        <input required maxLength={500} value={incomeForm.description} onChange={(event) => setIncomeForm({ ...incomeForm, description: event.target.value })} placeholder="Description" aria-label="Manual income description" className="min-w-0 rounded-xl border border-white/10 bg-[#07130c] px-3 py-2 text-sm text-white sm:col-span-2" />
+        <button disabled={saving} type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#C8FF5E] px-3 py-2 text-xs font-bold text-[#0A1E14] disabled:opacity-50"><Plus className="h-4 w-4" />{saving ? 'Saving…' : editingIncomeId ? 'Update income' : 'Add income'}</button>
+        {editingIncomeId && <button type="button" onClick={resetIncome} className="rounded-xl border border-white/15 px-3 py-2 text-xs text-white">Cancel edit</button>}
+      </form>
+      <div className="analytics-table-wrap mt-4 overflow-x-auto rounded-xl border border-white/10">
+        <table className="analytics-detail-table w-full min-w-[620px] text-left text-[11px] text-white/75">
+          <thead className="bg-white/[0.03] text-white/45"><tr><th className="p-3">Date</th><th className="p-3">Category</th><th className="p-3">Description</th><th className="p-3">Turf</th><th className="p-3 text-right">Amount</th><th className="no-print p-3">Actions</th></tr></thead>
+          <tbody>{report.manualIncomes.map((item) => <tr key={item.id} className="border-t border-white/5"><td className="p-3">{item.income_date}</td><td className="p-3 capitalize">{item.category.replaceAll('_', ' & ')}</td><td className="max-w-64 truncate p-3" title={item.description}>{item.description}</td><td className="p-3">{turfs.find((turf) => turf.id === item.turf_id)?.name || (item.turf_id ? 'Turf' : 'Business-wide')}</td><td className="p-3 text-right">{formatMoney(Number(item.amount))}</td><td className="no-print p-3"><div className="flex justify-end gap-2"><button type="button" onClick={() => beginEditIncome(item)} className="text-[#C8FF5E] hover:underline">Edit</button><button type="button" onClick={() => void deleteIncome(item.id)} aria-label="Delete manual income" className="text-rose-300"><Trash2 className="h-4 w-4" /></button></div></td></tr>)}
+            {!report.manualIncomes.length && <tr><td colSpan={6} className="p-6 text-center text-white/40">No manual income records for this period.</td></tr>}</tbody>
+        </table>
+      </div>
+    </section>}
 
     <section className="analytics-expenses-card rounded-2xl border border-white/10 bg-[#0A1E14] p-4 sm:p-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
