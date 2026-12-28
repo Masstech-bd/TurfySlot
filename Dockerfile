@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server.js ./server.js
+COPY maintenanceMode.js ./maintenanceMode.js
 COPY server ./server
 COPY database ./database
 EXPOSE 5000
