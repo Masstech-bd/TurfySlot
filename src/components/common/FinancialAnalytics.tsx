@@ -131,6 +131,7 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
   const [ownerId, setOwnerId] = useState('');
   const [turfId, setTurfId] = useState('');
   const [report, setReport] = useState<AnalyticsReport>(emptyReport);
+  const [todaySummary, setTodaySummary] = useState(emptyReport.summary);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -151,10 +152,20 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
       const query = new URLSearchParams({ from: range.from, to: range.to, granularity: range.granularity });
       if (role === 'admin' && ownerId) query.set('ownerId', ownerId);
       if (turfId) query.set('turfId', turfId);
-      const response = await apiFetch(`${apiBase}/financial-analytics?${query.toString()}`);
+      const currentReportRequest = apiFetch(`${apiBase}/financial-analytics?${query.toString()}`);
+      const needsSeparateTodaySummary = role === 'owner' && (range.from !== currentToday || range.to !== currentToday);
+      const todayQuery = new URLSearchParams({ from: currentToday, to: currentToday, granularity: 'daily' });
+      if (turfId) todayQuery.set('turfId', turfId);
+      const [response, todayResponse] = await Promise.all([
+        currentReportRequest,
+        needsSeparateTodaySummary ? apiFetch(`${apiBase}/financial-analytics?${todayQuery.toString()}`) : currentReportRequest,
+      ]);
       const result = await response.json();
+      const todayResult = todayResponse === response ? result : await todayResponse.json();
       if (!response.ok || !result?.success || !result?.data) throw new Error(result?.message || 'Unable to load analytics.');
+      if (!todayResponse.ok || !todayResult?.success || !todayResult?.data) throw new Error(todayResult?.message || 'Unable to load today’s analytics.');
       setReport({ ...emptyReport, ...result.data, expenses: Array.isArray(result.data.expenses) ? result.data.expenses : [] });
+      setTodaySummary(todayResult.data.summary || emptyReport.summary);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load analytics.');
     } finally { setLoading(false); }
@@ -346,6 +357,24 @@ export const FinancialAnalytics: React.FC<Props> = ({ role, turfs, owners = [] }
         <div className={`analytics-summary-value mt-2 truncate text-base font-black sm:text-xl ${card.color}`}>{card.count ? card.value : formatMoney(card.value)}</div>
       </div>)}
     </div>
+
+    {role === 'owner' && <section aria-labelledby="today-analytics-heading" className="space-y-3">
+      <div>
+        <h3 id="today-analytics-heading" className="text-sm font-bold text-white">Today at a glance</h3>
+        <p className="mt-1 text-[11px] text-white/50">{today} · Estimated profit uses recorded expenses only.</p>
+      </div>
+      <div className="analytics-summary-grid grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          { label: 'Bookings today', value: todaySummary.booking_count, color: 'text-white', count: true },
+          { label: 'Owner earnings today', value: todaySummary.income, color: 'text-[#C8FF5E]' },
+          { label: 'Recorded expenses today', value: todaySummary.expenses, color: 'text-sky-300' },
+          { label: 'Estimated profit today', value: todaySummary.net, color: todaySummary.net >= 0 ? 'text-emerald-300' : 'text-rose-300' },
+        ].map((card) => <div key={card.label} className="analytics-summary-card min-w-0 rounded-2xl border border-white/10 bg-[#0A1E14] p-3 sm:p-4">
+          <div className="analytics-summary-label text-[9px] uppercase tracking-wide text-white/45 sm:text-[10px]">{card.label}</div>
+          <div className={`analytics-summary-value mt-2 truncate text-base font-black sm:text-xl ${card.color}`}>{card.count ? card.value : formatMoney(card.value)}</div>
+        </div>)}
+      </div>
+    </section>}
 
     <div className="analytics-chart-grid grid grid-cols-1 gap-4 xl:grid-cols-2">
       <ChartCard title="Income vs expenses" subtitle="Recorded booking income and manually entered expenses by period.">

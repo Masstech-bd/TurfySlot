@@ -140,6 +140,7 @@ old one is not progress.
 - Section 88. Admin-Managed Meta Pixel
 - Section 89. Admin-Managed Google Analytics and Ads Conversion Tracking
 - Section 90. Owner and Admin Financial Analytics
+- Section 91. Turf Owner Daily Analytics Summary
 - Section 63. Automatic Booking Completion and Owner Override
 - Section 62. Explicit Weekly Availability Required for Public Turf Listings
 
@@ -5855,3 +5856,22 @@ The application must support PostgreSQL and MongoDB as alternative database prov
 - [ ] Expense operations and report endpoints enforce role/ownership authorization and never mutate historical financial records.
 - [ ] Owner and platform expense records are preserved with exact decimal amounts by the corresponding Section 82/84 JSON backup and restore flows.
 - [ ] Automated tests cover report date aggregation, owner/admin scoping, expense CRUD authorization and validation, payment-method grouping, and provider parity.
+
+
+## 91. Turf Owner Daily Analytics Summary
+
+### 91.1 Scope
+
+- The turf-owner Financial Analytics page displays a separate “Today at a glance” summary row, independent of the selected report period.
+- The row shows today's booking count, eligible paid owner earnings, manually recorded expenses, and estimated profit. Today's date uses Bangladesh local time.
+- Estimated profit is the saved owner-attributable booking earnings for today minus manually recorded expenses for today. It is an estimate based only on recorded expenses and must not imply that unrecorded costs are included.
+- Use the existing owner financial-analytics endpoint and its saved booking and expense amounts. Do not add a database field, endpoint, or inferred expense calculation. Apply the existing booking-status, payment, and owner-scope rules from Section 90.
+- The daily summary is owner-only and is included in Print / Save as PDF. Existing selected-period summary cards, filters, and charts remain unchanged.
+
+### 91.2 Definition of Done
+
+- [ ] Turf owners see a “Today at a glance” row for today's Bangladesh-local date, even while viewing a monthly, yearly, or custom report.
+- [ ] The row shows today's booking count, saved paid owner earnings, recorded expenses, and estimated profit calculated as earnings minus recorded expenses.
+- [ ] Missing recorded expenses are shown as zero; the UI identifies estimated profit as based on recorded expenses only.
+- [ ] The row is hidden from the admin analytics page and included in the owner's printed/PDF report.
+- [ ] Existing date filters, report data, owner scoping, and PostgreSQL/MongoDB behavior remain unchanged.
